@@ -15,6 +15,14 @@ from typing import Any
 from services.defi_data_service import defi_data_service
 from services.lifi_service import lifi_service
 from services.llm_service import llm_service
+from services.mandate_service import (
+    MandateUnavailable,
+    evaluate,
+    mandate_service,
+    parse_mandate_wish,
+    parse_place_request,
+)
+from services.placement_service import placement_service
 from config import settings
 
 logger = structlog.get_logger()
@@ -228,6 +236,31 @@ def detect_intent(message: str) -> tuple[str, dict[str, Any]]:
     """Simple intent detection from natural language."""
     lower = message.lower()
 
+    if any(w in lower for w in ["pause the mandate", "pause mandate", "arrête", "arrete", "revoke mandate"]):
+        return "pause_mandate", {"paused": True}
+    if any(w in lower for w in ["resume the mandate", "unpause", "reprends le mandat"]):
+        return "pause_mandate", {"paused": False}
+
+    if any(
+        w in lower
+        for w in [
+            "mandate",
+            "mandat",
+            "plafond",
+            "jamais plus",
+            "never more",
+            "no more than",
+            "garde-moi",
+            "garde moi",
+            "allowance",
+        ]
+    ):
+        return "set_mandate", parse_mandate_wish(message)
+
+    if any(w in lower for w in ["place", "deposit", "dépose", "depose", "stake", "mets "]):
+        amount, protocol = parse_place_request(message)
+        return "place", {"amount_usd": amount, "protocol": protocol}
+
     if any(w in lower for w in ["bridge", "move", "transfer", "send"]):
         params: dict[str, Any] = {}
         params["source_chain"] = "BASE"
@@ -289,6 +322,27 @@ def format_bridge_response(data: dict) -> str:
     )
 
 
+def _stringify(data: dict) -> dict[str, str]:
+    """Action cards render string fields. Drop empty values, keep the signed payload."""
+    rendered: dict[str, str] = {}
+    for key, value in data.items():
+        if value is None or value == "":
+            continue
+        rendered[key] = str(value).lower() if isinstance(value, bool) else str(value)
+    return rendered
+
+
+def _usd_from_bridge(params: dict[str, Any]) -> tuple[str, int | None]:
+    token = str(params.get("token") or "USDC").upper()
+    smallest = params.get("amount_smallest_unit")
+    if token in {"USDC", "USDT"} and smallest is not None:
+        try:
+            return token, int(int(smallest) / 1_000_000)
+        except (TypeError, ValueError):
+            return token, None
+    return token, None
+
+
 def format_risk_response(data: dict) -> str:
     """Format risk analysis into natural language."""
     m = data["metrics"]
@@ -327,6 +381,11 @@ class NeuroAgent:
         router so DeFi actions stay reliable.
         """
         keyword_intent, keyword_params = detect_intent(message)
+
+        # Policy verbs stay on the deterministic parser. An LLM must not
+        # downgrade "place" or "mandate" into a yield brochure.
+        if keyword_intent in {"set_mandate", "pause_mandate", "place"}:
+            return keyword_intent, keyword_params
 
         llm_result = await llm_service.classify_intent(message)
         if not llm_result:
@@ -379,8 +438,42 @@ class NeuroAgent:
         response_text = ""
         action = None
         tool_data: dict | None = None
+        spoken: str | None = None
 
-        if intent == "yield_analysis":
+        if intent == "set_mandate":
+            response_text = (
+                "This is the mandate I will enforce, and only you can write it.\n\n"
+                f"- **Per action:** ${params['max_per_action_usd']}\n"
+                f"- **Today's budget:** ${params['period_budget_usd']}\n"
+                f"- **Assets:** {'stablecoins only' if params['stables_only'] else 'USDC, and JitoSOL when Jito is allowed'}\n"
+                f"- **Protocols:** "
+                f"{'Kamino' if params['allow_kamino'] else ''}"
+                f"{' / ' if params['allow_kamino'] and params['allow_jito'] else ''}"
+                f"{'Jito' if params['allow_jito'] else ''}\n\n"
+                "Sign once. After that I prepare a transaction only inside these numbers."
+            )
+            spoken = (
+                f"Mandate ready. {params['max_per_action_usd']} dollars per action, "
+                f"{params['period_budget_usd']} dollars today. Sign it to make it binding."
+            )
+            action = {"type": "mandate", "data": _stringify(params)}
+
+        elif intent == "pause_mandate":
+            paused = bool(params.get("paused", True))
+            response_text = (
+                "Say the word and sign: the mandate pauses. I will not prepare anything until you resume it."
+                if paused
+                else "Sign to resume the mandate. The same caps stay in force."
+            )
+            spoken = "Sign to pause the mandate." if paused else "Sign to resume the mandate."
+            action = {"type": "pause", "data": _stringify({"paused": paused})}
+
+        elif intent == "place":
+            response_text, spoken, action, tool_data = await self._place(
+                message, wallet_address, params
+            )
+
+        elif intent == "yield_analysis":
             # Use wallet-specific risk tolerance if available, otherwise default to 50
             risk = params.get("risk_tolerance", 50)
             data = await get_yield_analysis(risk_tolerance=risk)
@@ -410,22 +503,36 @@ class NeuroAgent:
             response_text = format_bridge_response(data)
             if data["status"] == "route_found":
                 route = data["bridge_route"]
-                action = {
-                    "type": "bridge",
-                    "data": {
-                        "from": route["from_chain"],
-                        "to": "Solana",
-                        "amount": f"{route['from_amount']} {route['from_token']}",
-                        "to_amount": route.get("to_amount"),
-                        "route": route["bridge_name"],
-                        "gas": f"${route['estimated_gas']}",
-                        "eta": f"~{route['estimated_time_seconds']}s",
-                        # Unsigned tx for on-device wallet signing (custody stays client-side).
-                        "route_id": route.get("route_id"),
-                        "transaction_request": route.get("transaction_request"),
-                        "executable": route.get("transaction_request") is not None,
-                    },
-                }
+                token, amount_usd = _usd_from_bridge(params)
+                guard = await self._guard(
+                    wallet_address,
+                    kind="bridge",
+                    amount_usd=amount_usd,
+                    token=token,
+                    protocol=None,
+                )
+                if guard is not None:
+                    response_text = guard["response"]
+                    spoken = guard["spoken"]
+                    action = guard["action"]
+                    tool_data = {**data, "mandate": guard["decision"]}
+                else:
+                    action = {
+                        "type": "bridge",
+                        "data": {
+                            "from": route["from_chain"],
+                            "to": "Solana",
+                            "amount": f"{route['from_amount']} {route['from_token']}",
+                            "to_amount": route.get("to_amount"),
+                            "route": route["bridge_name"],
+                            "gas": f"${route['estimated_gas']}",
+                            "eta": f"~{route['estimated_time_seconds']}s",
+                            "route_id": route.get("route_id"),
+                            "transaction_request": route.get("transaction_request"),
+                            "executable": route.get("transaction_request") is not None,
+                            "clause": "inside mandate",
+                        },
+                    }
 
         elif intent == "portfolio_risk":
             data = await get_portfolio_risk(wallet_address=wallet_address)
@@ -446,25 +553,173 @@ class NeuroAgent:
                 "I can help you with:\n\n"
                 "- **Bridge assets** — Move tokens from any chain to Solana\n"
                 "- **Yield analysis** — Find the best APY for your risk profile\n"
-                "- **Risk assessment** — Analyze your portfolio exposure\n\n"
+                "- **Risk assessment** — Analyze your portfolio exposure\n"
+                "- **Mandate** — Say a cap once, then I can only prepare what fits\n"
+                "- **Place** — Deposit USDC into Kamino, or buy JitoSOL, inside that cap\n\n"
                 "Just tell me what you'd like to do."
+            )
+            spoken = (
+                "I can set a mandate, place USDC inside it, bridge to Solana, or read your risk."
             )
 
         # Upgrade the templated reply to a natural-language one when an LLM is
         # configured. Falls back silently to the template on any failure.
-        if tool_data is not None and llm_service.is_enabled:
+        protected = action is not None and action.get("type") in {"denied", "mandate", "pause"}
+        if tool_data is not None and llm_service.is_enabled and not protected:
             composed = await llm_service.compose_reply(message, intent, tool_data)
             if composed:
                 response_text = composed
 
         self._sessions[sid].append({"role": "assistant", "content": response_text})
 
+        if spoken is None:
+            spoken = response_text
+
         return {
             "response": response_text,
+            "spoken": spoken,
             "intent": intent,
             "action": action,
             "session_id": sid,
         }
+
+    async def _guard(
+        self,
+        wallet_address: str | None,
+        *,
+        kind: str,
+        amount_usd: int | None,
+        token: str | None,
+        protocol: str | None,
+    ) -> dict | None:
+        """None when the execution is allowed. Otherwise a refusal payload."""
+        import time
+
+        if not wallet_address:
+            reason = "Connect the wallet that owns the mandate. I will not prepare this without it."
+            return {
+                "response": reason,
+                "spoken": reason,
+                "decision": "wallet_required",
+                "action": {"type": "denied", "data": _stringify({"reason": reason})},
+            }
+        try:
+            mandate = await mandate_service.fetch(wallet_address)
+        except MandateUnavailable as exc:
+            reason = f"I could not read the mandate, so I prepared nothing. {exc}"
+            return {
+                "response": reason,
+                "spoken": "I could not read the mandate, so I prepared nothing.",
+                "decision": "unreadable",
+                "action": {"type": "denied", "data": _stringify({"reason": reason})},
+            }
+
+        now = time.time()
+        decision = evaluate(
+            mandate,
+            kind=kind,
+            amount_usd=amount_usd,
+            token=token,
+            protocol=protocol,
+            now=now,
+        )
+        if decision.allowed:
+            return None
+        if decision.code == "mandate_required":
+            wish = {
+                "max_per_action_usd": 200,
+                "period_budget_usd": 1000,
+                "expires_at": 0,
+                "stables_only": True,
+                "allow_jito": False,
+                "allow_kamino": True,
+            }
+            return {
+                "response": decision.reason,
+                "spoken": "No mandate yet. Sign the default: 200 dollars per action, stablecoins, Kamino only.",
+                "decision": decision.code,
+                "action": {"type": "mandate", "data": _stringify(wish)},
+            }
+        return {
+            "response": decision.reason,
+            "spoken": decision.reason,
+            "decision": decision.code,
+            "action": {"type": "denied", "data": _stringify({"reason": decision.reason, "code": decision.code})},
+        }
+
+    async def _place(self, message: str, wallet_address: str | None, params: dict) -> tuple:
+        amount = params.get("amount_usd")
+        protocol = params.get("protocol")
+        if wallet_address and (amount is None or protocol is None):
+            try:
+                existing = await mandate_service.fetch(wallet_address)
+            except MandateUnavailable:
+                existing = None
+            if existing is not None:
+                if amount is None:
+                    amount = existing.max_per_action_usd
+                if protocol is None:
+                    if existing.allow_kamino and (existing.stables_only or not existing.allow_jito):
+                        protocol = "Kamino"
+                    elif existing.allow_jito:
+                        protocol = "Jito"
+                    elif existing.allow_kamino:
+                        protocol = "Kamino"
+        if protocol is None:
+            protocol = "Kamino"
+
+        guard = await self._guard(
+            wallet_address,
+            kind="place",
+            amount_usd=amount,
+            token="USDC",
+            protocol=protocol,
+        )
+        if guard is not None:
+            return guard["response"], guard["spoken"], guard["action"], {"mandate": guard["decision"]}
+
+        protocols = await defi_data_service.get_protocols()
+        match = next((p for p in protocols if p["protocol"].lower() == protocol.lower()), None)
+        apy = match["apy"] if match else None
+        built = await placement_service.build(
+            wallet=wallet_address or "",
+            protocol=protocol,
+            amount_usd=int(amount),
+            apy=apy,
+        )
+        if built.get("status") == "error":
+            text = f"The mandate allows this, but {protocol} did not build a transaction. {built.get('message', '')}"
+            return text, text, {"type": "denied", "data": _stringify({"reason": text})}, built
+
+        apy_text = f"{apy}%" if apy is not None else "live"
+        executable = bool(built.get("executable"))
+        text = (
+            f"Inside the mandate: **${amount} USDC** into **{protocol}** at {apy_text} APY. "
+            "This is a mainnet transaction. Your wallet has to be on mainnet-beta. "
+            "I never sign it."
+        )
+        if not executable:
+            text += " The venue returned a quote without a transaction, so there is nothing to sign yet."
+        spoken = (
+            f"Ready. {amount} dollars into {protocol}"
+            + (f" at {apy} percent." if apy is not None else ".")
+            + " Sign to send it. Mainnet."
+        )
+        action = {
+            "type": "place",
+            "data": _stringify(
+                {
+                    "protocol": protocol,
+                    "amount": f"${amount} USDC",
+                    "apy": apy_text,
+                    "network": "mainnet",
+                    "executable": executable,
+                    "amount_usd": amount,
+                    "transaction": built.get("transaction") or "",
+                }
+            ),
+        }
+        return text, spoken, action, built
 
 
 # Singleton

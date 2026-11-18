@@ -4,6 +4,7 @@
 
 export interface AgentChatResponse {
   response: string;
+  spoken?: string | null;
   intent: string | null;
   action: {
     type: string;
@@ -97,6 +98,7 @@ export async function postAgentChat(body: {
   message: string;
   wallet_address?: string;
   session_id?: string;
+  channel?: "text" | "voice";
 }): Promise<AgentChatResponse> {
   const base = apiBase();
   if (!base) {

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 const LAYER_META = [
   { key: 'frontend', icon: Smartphone, tech: ['React 18', 'Expo', 'Zustand', 'NativeWind'] },
-  { key: 'ai', icon: Brain, tech: ['ElevenLabs', 'WebSocket', 'Tool Calling', 'Streaming'] },
+  { key: 'ai', icon: Brain, tech: ['Web Speech', 'One agent', 'Mandate', 'Receipt'] },
   { key: 'backend', icon: Server, tech: ['FastAPI', 'LI.FI', 'QuickNode', 'Pydantic v2'] },
   { key: 'contracts', icon: Shield, tech: ['Anchor', 'Rust', 'PDA Vaults', 'Risk Scoring'] },
 ] as const;

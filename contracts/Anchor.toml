@@ -5,7 +5,10 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-neuro_vault = "E7RAJWfEmSAm3NRR4Z2YBqw27fTGazBY2eGzypmFoCnT"
+neuro_vault = "QnGoT9yvgVQkJ5DCQF55vVbJxDBM6i683vANbLcVicW"
+
+[programs.devnet]
+neuro_vault = "QnGoT9yvgVQkJ5DCQF55vVbJxDBM6i683vANbLcVicW"
 
 [registry]
 url = "https://api.apr.dev"

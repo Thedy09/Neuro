@@ -2,7 +2,7 @@
  * Voice — Full-screen immersive voice mode page
  *
  * Centered animated orb, real-time waveform, live transcript feed,
- * floating particle backdrop, and ElevenLabs Conversational AI streaming.
+ * floating particle backdrop. Voice is the browser microphone on the same agent.
  */
 
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
@@ -17,23 +17,13 @@ import {
   Bot,
   User,
   Loader2,
-  Settings,
   Zap,
   PhoneOff,
 } from 'lucide-react';
 import { useWallet } from '@solana/wallet-adapter-react';
 import VoiceOrb from '@/components/VoiceOrb';
-import VoiceConfigModal, {
-  getStoredAgentId,
-  storeAgentId,
-} from '@/components/VoiceConfigModal';
 import UpgradeProModal from '@/components/UpgradeProModal';
-import {
-  useElevenLabsVoice,
-  type VoiceState,
-  type ToolCall,
-} from '@/hooks/useElevenLabsVoice';
-import { getVoiceSignedUrlEndpoint } from '@/lib/voiceBackend';
+import { useSpeechVoice, type VoiceState } from '@/hooks/useSpeechVoice';
 import { getVoiceUsage, isNeuroApiConfigured, type VoiceUsage } from '@/lib/neuroApi';
 
 // ── Immersive waveform ───────────────────────────────────────────────────────
@@ -131,10 +121,9 @@ const Voice: React.FC = () => {
   const stateLabel = (state: VoiceState) => t(`voicePage.states.${state}`);
   const stateHint = (state: VoiceState) => t(`voicePage.hints.${state}`);
 
-  const [showConfig, setShowConfig] = useState(false);
-  const [agentId, setAgentId] = useState<string>(getStoredAgentId() || '');
   const [showTranscripts, setShowTranscripts] = useState(true);
   const [showUpgrade, setShowUpgrade] = useState(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
   const [usage, setUsage] = useState<VoiceUsage | null>(null);
 
   // ── Voice quota (freemium) ───────────────────────────────────────────
@@ -149,49 +138,9 @@ const Voice: React.FC = () => {
 
   useEffect(refreshUsage, [refreshUsage]);
 
-  // ── Tool call handler ────────────────────────────────────────────────
-  const handleToolCall = useCallback(async (tool: ToolCall): Promise<string> => {
-    if (tool.toolName === 'get_yield_analysis') {
-      return JSON.stringify({
-        protocols: [
-          { protocol: 'Kamino', apy: 8.2, risk: 'Low' },
-          { protocol: 'Drift', apy: 12.4, risk: 'Medium' },
-          { protocol: 'MarginFi', apy: 6.8, risk: 'Low' },
-          { protocol: 'Jito', apy: 7.1, risk: 'Low' },
-        ],
-        recommended: 'Kamino USDC Vault at 8.2% APY',
-      });
-    }
-    if (tool.toolName === 'execute_cross_chain_move') {
-      return JSON.stringify({
-        status: 'route_found',
-        bridge: 'Stargate',
-        from: tool.parameters.source_chain || 'Base',
-        to: 'Solana',
-        eta: '45 seconds',
-        gas: '$0.12',
-      });
-    }
-    if (tool.toolName === 'get_portfolio_risk') {
-      return JSON.stringify({
-        risk_score: 34,
-        stablecoin_exposure: '72%',
-        chain_concentration: '85% Solana',
-        volatility: 'Low-Medium',
-      });
-    }
-    return JSON.stringify({ error: 'Unknown tool' });
-  }, []);
-
-  // ── Voice hook ───────────────────────────────────────────────────────
-  const voice = useElevenLabsVoice({
-    agentId,
-    signedUrlEndpoint: getVoiceSignedUrlEndpoint(),
+  const voice = useSpeechVoice({
     walletAddress,
-    onToolCall: handleToolCall,
-    onError: () => {
-      // Errors are visible in transcript panel via state
-    },
+    onError: (err) => setVoiceError(err),
     onQuotaExceeded: () => {
       refreshUsage();
       setShowUpgrade(true);
@@ -217,26 +166,8 @@ const Voice: React.FC = () => {
       voice.stop();
       return;
     }
-
-    const stored = getStoredAgentId();
-    if (stored) {
-      setAgentId(stored);
-      voice.start();
-    } else {
-      setShowConfig(true);
-    }
+    void voice.start();
   }, [voice]);
-
-  const handleConfigConfirm = useCallback(
-    (id: string) => {
-      storeAgentId(id);
-      setAgentId(id);
-      setShowConfig(false);
-      // Small delay so hook picks up new agentId
-      setTimeout(() => voice.start(), 100);
-    },
-    [voice],
-  );
 
   const isActive = voice.state !== 'idle';
   const isAudioActive = voice.state === 'listening' || voice.state === 'speaking';
@@ -305,14 +236,6 @@ const Voice: React.FC = () => {
 
         <div className="flex items-center gap-2">
           <button
-            onClick={() => setShowConfig(true)}
-            aria-label={t('voicePage.settings')}
-            className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary active:scale-95 transition-all"
-            title={t('voicePage.settings')}
-          >
-            <Settings className="w-4 h-4" />
-          </button>
-          <button
             onClick={() => navigate('/dashboard')}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-muted-foreground border border-border hover:text-foreground hover:border-primary/30 transition-all"
           >
@@ -368,7 +291,7 @@ const Voice: React.FC = () => {
           transition={{ delay: 0.2 }}
           className="mt-6 text-sm text-muted-foreground font-mono text-center max-w-md leading-relaxed"
         >
-          {stateHint(voice.state)}
+          {voiceError ?? stateHint(voice.state)}
         </motion.p>
 
         {/* End call button (visible when active) */}
@@ -504,13 +427,6 @@ const Voice: React.FC = () => {
           {t('voicePage.poweredBy')}
         </p>
       </div>
-
-      {/* ── Config modal ────────────────────────────────────────────────── */}
-      <VoiceConfigModal
-        open={showConfig}
-        onClose={() => setShowConfig(false)}
-        onConfirm={handleConfigConfirm}
-      />
 
       {/* ── Pro paywall (free daily voice limit reached) ────────────────── */}
       <UpgradeProModal

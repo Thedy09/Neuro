@@ -12,7 +12,7 @@
 |---|---|
 | Repository | https://github.com/Thedy09/Neuro |
 | Backend API (FastAPI) | https://neuro-bii5.onrender.com — health: `/health`, docs: `/docs` |
-| Solana program (devnet) | [`E7RAJWfEmSAm3NRR4Z2YBqw27fTGazBY2eGzypmFoCnT`](https://explorer.solana.com/address/E7RAJWfEmSAm3NRR4Z2YBqw27fTGazBY2eGzypmFoCnT?cluster=devnet) |
+| Solana program (devnet) | [`QnGoT9yvgVQkJ5DCQF55vVbJxDBM6i683vANbLcVicW`](https://explorer.solana.com/address/QnGoT9yvgVQkJ5DCQF55vVbJxDBM6i683vANbLcVicW?cluster=devnet) |
 | Deploy signature (devnet) | [`29MSiLerLicTio2NTFT9srHo2HDv1YLCM9UGAMMJNNnjKm156TMJbRjXPTQCwACjsD7XTEeL2k28GBm4qKTTVH1E`](https://explorer.solana.com/tx/29MSiLerLicTio2NTFT9srHo2HDv1YLCM9UGAMMJNNnjKm156TMJbRjXPTQCwACjsD7XTEeL2k28GBm4qKTTVH1E?cluster=devnet) |
 | Frontend deploy | Vercel — set `VITE_API_URL=https://neuro-bii5.onrender.com` (see [Démo en ligne](#démo-en-ligne-hackathon)) |
 
@@ -49,7 +49,7 @@ Each user gets a Program Derived Address (PDA) vault on Solana Devnet. The vault
 | `update_risk` | Updates the on-chain risk tolerance score |
 | `deposit_tracking` | Records deposit amounts in the vault ledger |
 
-- **Program ID:** `E7RAJWfEmSAm3NRR4Z2YBqw27fTGazBY2eGzypmFoCnT`
+- **Program ID:** `QnGoT9yvgVQkJ5DCQF55vVbJxDBM6i683vANbLcVicW`
 - **Framework:** Anchor 0.30
 - **Network:** Solana Devnet
 - **PDA Seeds:** `[user_pubkey, "vault"]`

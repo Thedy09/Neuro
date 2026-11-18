@@ -39,7 +39,7 @@
     "subtitle": "Production-grade infrastructure from voice input to on-chain execution.",
     "layers": {
       "frontend": { "title": "Frontend Layer", "desc": "React Web + React Native mobile with voice AI interface" },
-      "ai": { "title": "AI Agent Layer", "desc": "ElevenLabs conversational agent with DeFi tool calling" },
+      "ai": { "title": "AI Agent Layer", "desc": "One agent for text and browser voice. The mandate is the limit." },
       "backend": { "title": "Backend Layer", "desc": "FastAPI async backend with LI.FI and QuickNode integration" },
       "contracts": { "title": "Smart Contract Layer", "desc": "Anchor-based Risk-Weighted Vault system on Solana" }
     },
@@ -73,7 +73,7 @@
       "fastapi": "Async Python API",
       "lifi": "Cross-chain routing",
       "quicknode": "Solana streams",
-      "elevenlabs": "Conversational AI",
+      "elevenlabs": "Browser speech, same agent",
       "websocket": "Real-time streaming",
       "toolCalling": "DeFi execution",
       "react": "Web interface",
@@ -110,7 +110,11 @@
     "actionLabels": {
       "bridge": "Bridge Route",
       "yield": "Yield Analysis",
-      "risk": "Risk Assessment"
+      "risk": "Risk Assessment",
+      "mandate": "Mandate",
+      "place": "Placement",
+      "pause": "Pause",
+      "denied": "Blocked"
     },
     "suggestions": {
       "bridge": "Bridge USDC from Base",
@@ -129,7 +133,7 @@
     "transcript": "Transcript",
     "waitingConversation": "Waiting for conversation...",
     "startSessionHint": "Start a voice session to see transcripts here",
-    "poweredBy": "Voice powered by ElevenLabs Conversational AI",
+    "poweredBy": "Voice is the browser microphone. The agent and the mandate are the same as in chat.",
     "orbStart": "Start voice session",
     "orbStop": "Stop voice session",
     "states": {

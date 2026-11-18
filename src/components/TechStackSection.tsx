@@ -23,7 +23,7 @@ const STACK_META = [
   {
     categoryKey: 'ai',
     items: [
-      { name: 'ElevenLabs', descKey: 'elevenlabs' },
+      { name: 'Web Speech', descKey: 'elevenlabs' },
       { name: 'WebSocket', descKey: 'websocket' },
       { name: 'Tool Calling', descKey: 'toolCalling' },
     ],

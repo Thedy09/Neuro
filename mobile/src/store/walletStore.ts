@@ -43,7 +43,7 @@ const RPC_URL =
     : `https://api.${SOLANA_CLUSTER}.solana.com`);
 const PROGRAM_ID_STR =
   process.env.EXPO_PUBLIC_PROGRAM_ID ||
-  "E7RAJWfEmSAm3NRR4Z2YBqw27fTGazBY2eGzypmFoCnT";
+  "QnGoT9yvgVQkJ5DCQF55vVbJxDBM6i683vANbLcVicW";
 const MEMO_PROGRAM_ID = new PublicKey(
   "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"
 );

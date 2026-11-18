@@ -51,6 +51,9 @@ backend/data/
 docs/DEPLOY_DEMO.md
 HACKATHON_CHECKLIST.md
 
+# Build-in-public social media images (generated locally, never committed)
+docs/build-in-public-assets/
+
 # IDE / OS
 .idea/
 .vscode/

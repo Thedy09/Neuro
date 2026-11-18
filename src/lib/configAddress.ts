@@ -6,4 +6,4 @@
 
 export const configAddress = "";
 
-export const NEURO_PROGRAM_ID = "E7RAJWfEmSAm3NRR4Z2YBqw27fTGazBY2eGzypmFoCnT";
+export const NEURO_PROGRAM_ID = "QnGoT9yvgVQkJ5DCQF55vVbJxDBM6i683vANbLcVicW";

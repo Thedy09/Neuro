@@ -1,8 +1,7 @@
 /**
  * ChatInterface — Unified text + voice AI chat
  *
- * Text mode:  standard chat with simulated intent detection (demo)
- * Voice mode: real ElevenLabs Conversational AI via WebSocket
+ * Text and voice share one agent. Voice is the browser microphone.
  *
  * Voice transcripts are merged into the main message stream so the
  * conversation feels continuous regardless of input modality.
@@ -24,22 +23,24 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useWallet } from '@solana/wallet-adapter-react';
+import { useConnection, useWallet } from '@solana/wallet-adapter-react';
+import { Transaction, VersionedTransaction } from '@solana/web3.js';
 import VoiceSessionPanel from './VoiceSessionPanel';
-import VoiceConfigModal, { getStoredAgentId, storeAgentId } from './VoiceConfigModal';
 import UpgradeProModal from './UpgradeProModal';
-import {
-  useElevenLabsVoice,
-  type VoiceTranscript,
-  type ToolCall,
-} from '@/hooks/useElevenLabsVoice';
-import { getVoiceSignedUrlEndpoint } from '@/lib/voiceBackend';
+import { useSpeechVoice, type VoiceTranscript } from '@/hooks/useSpeechVoice';
 import { isNeuroApiConfigured, postAgentChat } from '@/lib/neuroApi';
+import {
+  buildMandateInstruction,
+  buildPauseInstruction,
+  buildRecordSpendInstruction,
+  mandatePda,
+  wishFromAction,
+} from '@/lib/mandateTx';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
 interface MessageAction {
-  type: 'bridge' | 'yield' | 'risk';
+  type: 'bridge' | 'yield' | 'risk' | 'mandate' | 'place' | 'pause' | 'denied';
   data: Record<string, string>;
 }
 
@@ -91,15 +92,102 @@ function detectIntent(msg: string): string {
 
 // ── ActionCard sub-component ─────────────────────────────────────────────────
 
+const HIDDEN_FIELDS = new Set([
+  'transaction',
+  'amount_usd',
+  'executable',
+  'max_per_action_usd',
+  'period_budget_usd',
+  'expires_at',
+  'stables_only',
+  'allow_jito',
+  'allow_kamino',
+  'paused',
+]);
+
 const ActionCard: React.FC<{ action: MessageAction }> = ({ action }) => {
   const { t } = useTranslation();
-  const icons = { bridge: Globe, yield: TrendingUp, risk: Shield };
+  const { connection } = useConnection();
+  const { publicKey, sendTransaction } = useWallet();
+  const [status, setStatus] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const icons = {
+    bridge: Globe,
+    yield: TrendingUp,
+    risk: Shield,
+    mandate: Shield,
+    place: TrendingUp,
+    pause: Shield,
+    denied: Shield,
+  };
   const labels = {
     bridge: t('chat.actionLabels.bridge'),
     yield: t('chat.actionLabels.yield'),
     risk: t('chat.actionLabels.risk'),
+    mandate: t('chat.actionLabels.mandate'),
+    place: t('chat.actionLabels.place'),
+    pause: t('chat.actionLabels.pause'),
+    denied: t('chat.actionLabels.denied'),
   };
   const Icon = icons[action.type];
+  const visible = Object.entries(action.data).filter(([key]) => !HIDDEN_FIELDS.has(key));
+
+  const sign = async () => {
+    if (!publicKey || !sendTransaction) {
+      setStatus('Connect a wallet first.');
+      return;
+    }
+    setBusy(true);
+    setStatus(null);
+    try {
+      if (action.type === 'mandate') {
+        const existing = await connection.getAccountInfo(mandatePda(publicKey));
+        const tx = new Transaction().add(
+          buildMandateInstruction(publicKey, wishFromAction(action.data), existing != null),
+        );
+        const signature = await sendTransaction(tx, connection);
+        await connection.confirmTransaction(signature, 'confirmed');
+        setStatus(signature);
+        return;
+      }
+      if (action.type === 'pause') {
+        const tx = new Transaction().add(
+          buildPauseInstruction(publicKey, action.data.paused !== 'false'),
+        );
+        const signature = await sendTransaction(tx, connection);
+        await connection.confirmTransaction(signature, 'confirmed');
+        setStatus(signature);
+        return;
+      }
+      if (action.type === 'place' && action.data.transaction) {
+        const raw = Uint8Array.from(atob(action.data.transaction), (char) => char.charCodeAt(0));
+        const vtx = VersionedTransaction.deserialize(raw);
+        const signature = await sendTransaction(vtx, connection);
+        await connection.confirmTransaction(signature, 'confirmed');
+        const amount = Number(action.data.amount_usd);
+        if (Number.isFinite(amount) && amount > 0) {
+          try {
+            const spend = new Transaction().add(buildRecordSpendInstruction(publicKey, amount));
+            const spendSig = await sendTransaction(spend, connection);
+            await connection.confirmTransaction(spendSig, 'confirmed');
+          } catch {
+            setStatus(`${signature} — placement sent, on-chain budget not updated`);
+            return;
+          }
+        }
+        setStatus(signature);
+      }
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'Signature failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const canSign =
+    action.type === 'mandate' ||
+    action.type === 'pause' ||
+    (action.type === 'place' && action.data.executable === 'true' && !!action.data.transaction);
 
   return (
     <motion.div
@@ -114,17 +202,25 @@ const ActionCard: React.FC<{ action: MessageAction }> = ({ action }) => {
         </span>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        {Object.entries(action.data).map(([key, value]) => (
+        {visible.map(([key, value]) => (
           <div key={key} className="flex flex-col">
             <span className="text-[10px] text-muted-foreground uppercase tracking-wider">{key}</span>
-            <span className="text-sm font-medium text-foreground">{value}</span>
+            <span className="text-sm font-medium text-foreground break-all">{value}</span>
           </div>
         ))}
       </div>
-      {action.type === 'bridge' && (
-        <button className="mt-3 w-full py-2 rounded-md text-xs font-medium bg-primary text-primary-foreground hover:opacity-90 transition-opacity flex items-center justify-center gap-1">
+      {canSign && (
+        <button
+          onClick={() => void sign()}
+          disabled={busy}
+          className="mt-3 w-full py-2 rounded-md text-xs font-medium bg-primary text-primary-foreground hover:opacity-90 transition-opacity flex items-center justify-center gap-1 disabled:opacity-40"
+        >
+          {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
           {t('chat.executeTransaction')} <ArrowUpRight className="w-3 h-3" />
         </button>
+      )}
+      {status && (
+        <p className="mt-2 text-[10px] font-mono text-muted-foreground break-all">{status}</p>
       )}
     </motion.div>
   );
@@ -154,75 +250,30 @@ const ChatInterface: React.FC = () => {
 
   // ── Voice state ────────────────────────────────────────────────────────
   const [voiceMode, setVoiceMode] = useState(false);
-  const [showConfigModal, setShowConfigModal] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
-  const [agentId, setAgentId] = useState<string>(getStoredAgentId() || '');
 
-  // Track transcripts we already added to messages to avoid duplicates
   const processedTranscriptsRef = useRef<Set<string>>(new Set());
 
-  // ── ElevenLabs voice hook ──────────────────────────────────────────────
-  const handleTranscript = useCallback(
-    (transcript: VoiceTranscript) => {
-      if (!transcript.isFinal) return;
-
-      const key = `${transcript.role}-${transcript.text}-${transcript.timestamp.getTime()}`;
-      if (processedTranscriptsRef.current.has(key)) return;
-      processedTranscriptsRef.current.add(key);
-
-      const msg: Message = {
+  const handleTranscript = useCallback((transcript: VoiceTranscript) => {
+    if (!transcript.isFinal) return;
+    const key = `${transcript.role}-${transcript.text}-${transcript.timestamp.getTime()}`;
+    if (processedTranscriptsRef.current.has(key)) return;
+    processedTranscriptsRef.current.add(key);
+    setMessages((prev) => [
+      ...prev,
+      {
         id: `voice-${Date.now()}-${Math.random()}`,
         role: transcript.role === 'agent' ? 'assistant' : 'user',
         content: transcript.text,
         timestamp: transcript.timestamp,
         source: 'voice',
-      };
-
-      setMessages((prev) => [...prev, msg]);
-    },
-    [],
-  );
-
-  const handleToolCall = useCallback(async (tool: ToolCall): Promise<string> => {
-    // Handle ElevenLabs tool calls from the agent
-    if (tool.toolName === 'get_yield_analysis') {
-      return JSON.stringify({
-        protocols: [
-          { protocol: 'Kamino', apy: 8.2, risk: 'Low' },
-          { protocol: 'Drift', apy: 12.4, risk: 'Medium' },
-          { protocol: 'MarginFi', apy: 6.8, risk: 'Low' },
-          { protocol: 'Jito', apy: 7.1, risk: 'Low' },
-        ],
-        recommended: 'Kamino USDC Vault at 8.2% APY',
-      });
-    }
-    if (tool.toolName === 'execute_cross_chain_move') {
-      return JSON.stringify({
-        status: 'route_found',
-        bridge: 'Stargate',
-        from: tool.parameters.source_chain || 'Base',
-        to: 'Solana',
-        eta: '45 seconds',
-        gas: '$0.12',
-      });
-    }
-    if (tool.toolName === 'get_portfolio_risk') {
-      return JSON.stringify({
-        risk_score: 34,
-        stablecoin_exposure: '72%',
-        chain_concentration: '85% Solana',
-        volatility: 'Low-Medium',
-      });
-    }
-    return JSON.stringify({ error: 'Unknown tool' });
+      },
+    ]);
   }, []);
 
-  const voice = useElevenLabsVoice({
-    agentId,
-    signedUrlEndpoint: getVoiceSignedUrlEndpoint(),
+  const voice = useSpeechVoice({
     walletAddress: publicKey?.toBase58(),
     onTranscript: handleTranscript,
-    onToolCall: handleToolCall,
     onQuotaExceeded: () => {
       setVoiceMode(false);
       setShowUpgradeModal(true);
@@ -277,15 +328,13 @@ const ChatInterface: React.FC = () => {
 
         let action: MessageAction | undefined;
         const rawAction = result.action;
-        if (
-          rawAction &&
-          (rawAction.type === 'bridge' || rawAction.type === 'yield' || rawAction.type === 'risk')
-        ) {
+        const known = ['bridge', 'yield', 'risk', 'mandate', 'place', 'pause', 'denied'] as const;
+        if (rawAction && (known as readonly string[]).includes(rawAction.type)) {
           const data: Record<string, string> = {};
           for (const [k, v] of Object.entries(rawAction.data ?? {})) {
             data[k] = typeof v === 'string' ? v : String(v);
           }
-          action = { type: rawAction.type, data };
+          action = { type: rawAction.type as MessageAction['type'], data };
         }
 
         const aiMsg: Message = {
@@ -335,35 +384,15 @@ const ChatInterface: React.FC = () => {
       setVoiceMode(false);
       return;
     }
-
-    // Check for stored agent ID
-    const stored = getStoredAgentId();
-    if (stored) {
-      setAgentId(stored);
-      setVoiceMode(true);
-      // Start will be called by the voice mode panel mount
-    } else {
-      setShowConfigModal(true);
-    }
+    setVoiceMode(true);
   }, [voice]);
 
-  const handleConfigConfirm = useCallback(
-    (id: string) => {
-      storeAgentId(id);
-      setAgentId(id);
-      setShowConfigModal(false);
-      setVoiceMode(true);
-    },
-    [],
-  );
-
-  // Auto-start voice when entering voice mode with a valid agent ID
   useEffect(() => {
-    if (voiceMode && agentId && !voice.isActive) {
-      voice.start();
+    if (voiceMode && !voice.isActive) {
+      void voice.start();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [voiceMode, agentId]);
+  }, [voiceMode]);
 
   // ── Render: Voice mode ─────────────────────────────────────────────────
 
@@ -379,14 +408,6 @@ const ChatInterface: React.FC = () => {
             voice.stop();
             setVoiceMode(false);
           }}
-        />
-        <VoiceConfigModal
-          open={showConfigModal}
-          onClose={() => {
-            setShowConfigModal(false);
-            setVoiceMode(false);
-          }}
-          onConfirm={handleConfigConfirm}
         />
         <UpgradeProModal
           open={showUpgradeModal}
@@ -530,12 +551,6 @@ const ChatInterface: React.FC = () => {
         </div>
       </div>
 
-      {/* Config modal */}
-      <VoiceConfigModal
-        open={showConfigModal}
-        onClose={() => setShowConfigModal(false)}
-        onConfirm={handleConfigConfirm}
-      />
       <UpgradeProModal
         open={showUpgradeModal}
         onClose={() => setShowUpgradeModal(false)}

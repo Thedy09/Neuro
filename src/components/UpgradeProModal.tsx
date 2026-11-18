@@ -16,6 +16,12 @@ import { X, Crown, Mic, BarChart3, Bell, Wallet, Loader2, CheckCircle2 } from 'l
 import { useConnection, useWallet } from '@solana/wallet-adapter-react';
 import { LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction } from '@solana/web3.js';
 import { getProConfig, postProVerify, type ProConfig } from '@/lib/neuroApi';
+import {
+  buildActivateProInstruction,
+  buildMandateInstruction,
+  globalConfigPda,
+  mandatePda,
+} from '@/lib/mandateTx';
 
 const CONTACT_URL =
   import.meta.env.VITE_UPGRADE_URL || 'mailto:hello@neuro.app?subject=NEURO%20Pro';
@@ -77,10 +83,56 @@ const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
     setPayState('paying');
 
     try {
+      const treasury = new PublicKey(config.treasury_wallet);
+      const globalConfig = await connection.getAccountInfo(globalConfigPda());
+      if (globalConfig) {
+        let programSignature: string | undefined;
+        try {
+          const tx = new Transaction();
+          const existing = await connection.getAccountInfo(mandatePda(publicKey));
+          if (!existing) {
+            tx.add(
+              buildMandateInstruction(
+                publicKey,
+                {
+                  maxPerActionUsd: 200,
+                  periodBudgetUsd: 1000,
+                  expiresAt: 0,
+                  stablesOnly: true,
+                  allowJito: false,
+                  allowKamino: true,
+                },
+                false,
+              ),
+            );
+          }
+          tx.add(
+            buildActivateProInstruction(
+              publicKey,
+              treasury,
+              Math.round(config.price_sol * LAMPORTS_PER_SOL),
+              config.duration_days * 24 * 3600,
+            ),
+          );
+          programSignature = await sendTransaction(tx, connection);
+          setPayState('verifying');
+          await connection.confirmTransaction(programSignature, 'confirmed');
+          const status = await connection.getSignatureStatuses([programSignature]);
+          if (status.value[0]?.err) {
+            throw new Error('Pro transaction failed on-chain');
+          }
+          setPayState('success');
+          onSubscribed?.();
+          return;
+        } catch (programError) {
+          if (programSignature) throw programError;
+        }
+      }
+
       const tx = new Transaction().add(
         SystemProgram.transfer({
           fromPubkey: publicKey,
-          toPubkey: new PublicKey(config.treasury_wallet),
+          toPubkey: treasury,
           lamports: Math.round(config.price_sol * LAMPORTS_PER_SOL),
         }),
       );

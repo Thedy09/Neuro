@@ -130,9 +130,9 @@ make dev        # All services via docker-compose
 ### Solana Program (Devnet)
 
 ```
-Program ID: E7RAJWfEmSAm3NRR4Z2YBqw27fTGazBY2eGzypmFoCnT
+Program ID: QnGoT9yvgVQkJ5DCQF55vVbJxDBM6i683vANbLcVicW
 Network:    Solana Devnet
-Explorer:   https://explorer.solana.com/address/E7RAJWfEmSAm3NRR4Z2YBqw27fTGazBY2eGzypmFoCnT?cluster=devnet
+Explorer:   https://explorer.solana.com/address/QnGoT9yvgVQkJ5DCQF55vVbJxDBM6i683vANbLcVicW?cluster=devnet
 ```
 
 **Instructions:**

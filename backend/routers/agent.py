@@ -53,22 +53,34 @@ class AgentChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=2000)
     wallet_address: str | None = Field(default=None)
     session_id: str | None = Field(default=None)
+    channel: str = Field(default="text", pattern="^(text|voice)$")
 
 
 class AgentChatResponse(BaseModel):
     response: str
+    spoken: str | None = None
     intent: str | None = None
     action: dict | None = None
     session_id: str
 
 
 @router.post("/chat", response_model=AgentChatResponse)
-async def chat_with_agent(request: AgentChatRequest):
-    """Send a message to the NEURO AI agent."""
+async def chat_with_agent(body: AgentChatRequest, request: Request):
+    """Send a message to the NEURO AI agent.
+
+    Voice turns share this handler with text. The browser speaks `spoken`
+    back; there is no second model and no ElevenLabs requirement.
+    """
+    if body.channel == "voice":
+        from services.mandate_service import mandate_service
+
+        on_chain_pro = await mandate_service.wallet_is_pro(body.wallet_address)
+        if not on_chain_pro:
+            _enforce_voice_quota(request, body.wallet_address)
     result = await neuro_agent.process_message(
-        message=request.message,
-        wallet_address=request.wallet_address,
-        session_id=request.session_id,
+        message=body.message,
+        wallet_address=body.wallet_address,
+        session_id=body.session_id,
     )
     return AgentChatResponse(**result)
 
@@ -294,12 +306,14 @@ async def voice_usage(request: Request, wallet_address: str | None = None):
 
 @router.get("/voice/capabilities")
 async def voice_capabilities():
-    """ElevenLabs configuration reachable server-side (browser voice still talks to ElevenLabs directly)."""
+    """Voice runs in the browser against this same agent. ElevenLabs is optional."""
     tools = elevenlabs_service.get_agent_tools()
     return {
+        "voice_provider": "browser",
+        "elevenlabs_required": False,
         "elevenlabs_api_configured": bool(settings.ELEVENLABS_API_KEY),
         "elevenlabs_agent_configured": bool(settings.ELEVENLABS_AGENT_ID),
-        "voice_ready": bool(settings.ELEVENLABS_API_KEY and settings.ELEVENLABS_AGENT_ID),
+        "voice_ready": True,
         "tool_definitions_available": len(tools),
     }
 
@@ -320,6 +334,14 @@ async def list_agent_tools():
             {
                 "name": "get_portfolio_risk",
                 "description": "Analyze portfolio risk metrics and exposure",
+            },
+            {
+                "name": "set_mandate",
+                "description": "Write the on-chain cap the agent is not allowed to cross",
+            },
+            {
+                "name": "place",
+                "description": "Prepare a Kamino USDC deposit or a JitoSOL swap inside the mandate",
             },
         ]
     }

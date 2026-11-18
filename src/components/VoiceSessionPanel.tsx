@@ -13,7 +13,7 @@ import React, { useRef, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { X, Wifi, WifiOff, Bot, User, Loader2 } from 'lucide-react';
-import type { VoiceState, VoiceTranscript } from '@/hooks/useElevenLabsVoice';
+import type { VoiceState, VoiceTranscript } from '@/hooks/useSpeechVoice';
 import VoiceOrb from './VoiceOrb';
 
 interface VoiceSessionPanelProps {

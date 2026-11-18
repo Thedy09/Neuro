@@ -80,7 +80,14 @@ export default function VoiceScreen() {
 
   const speakResponse = useCallback(
     async (text: string) => {
-      const dataUri = await voiceApi.tts(text);
+      let dataUri: string;
+      try {
+        dataUri = await voiceApi.tts(text);
+      } catch {
+        setLastResponse(text);
+        setState("idle");
+        return;
+      }
 
       if (soundRef.current) {
         try {
@@ -281,7 +288,7 @@ export default function VoiceScreen() {
             : "Hold to record · Tap orb for demo prompts"}
         </Text>
         <Text className="text-neuro-muted text-[9px] text-center mt-1">
-          STT + TTS powered by ElevenLabs · server-side
+          The orb uses the same agent as chat. Hold-to-talk still needs a speech key.
         </Text>
       </View>
     </View>

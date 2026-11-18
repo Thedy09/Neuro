@@ -29,7 +29,13 @@ class Settings(BaseSettings):
     SOLANA_CLUSTER: str = Field(default="devnet")
     SOLANA_RPC_URL: str = Field(default="https://api.devnet.solana.com")
     SOLANA_WS_URL: str = Field(default="wss://api.devnet.solana.com")
-    NEURO_PROGRAM_ID: str = Field(default="E7RAJWfEmSAm3NRR4Z2YBqw27fTGazBY2eGzypmFoCnT")
+    NEURO_PROGRAM_ID: str = Field(default="QnGoT9yvgVQkJ5DCQF55vVbJxDBM6i683vANbLcVicW")
+
+    # Placement legs. Both return an unsigned mainnet transaction.
+    JUPITER_API_URL: str = Field(default="https://api.jup.ag/swap/v2")
+    JUPITER_API_KEY: str = Field(default="")
+    KAMINO_API_URL: str = Field(default="https://api.kamino.finance")
+    KAMINO_USDC_VAULT: str = Field(default="HDsayqAsDWy3QvANGqh2yNraqcD8Fnjgh73Mhb3WRS5E")
 
     # LI.FI
     LIFI_API_URL: str = Field(default="https://li.quest/v1")

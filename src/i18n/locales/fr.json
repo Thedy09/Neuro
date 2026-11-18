@@ -39,7 +39,7 @@
     "subtitle": "Une infrastructure de niveau production, de la commande vocale à l'exécution on-chain.",
     "layers": {
       "frontend": { "title": "Couche Frontend", "desc": "Web React + mobile React Native avec interface vocale IA" },
-      "ai": { "title": "Couche Agent IA", "desc": "Agent conversationnel ElevenLabs avec appels d'outils DeFi" },
+      "ai": { "title": "Couche Agent IA", "desc": "Un seul agent pour le texte et la voix du navigateur. Le mandat est la limite." },
       "backend": { "title": "Couche Backend", "desc": "Backend async FastAPI avec intégration LI.FI et QuickNode" },
       "contracts": { "title": "Couche Smart Contracts", "desc": "Système de vault pondéré par le risque, basé sur Anchor, sur Solana" }
     },
@@ -73,7 +73,7 @@
       "fastapi": "API Python async",
       "lifi": "Routage cross-chain",
       "quicknode": "Streams Solana",
-      "elevenlabs": "IA conversationnelle",
+      "elevenlabs": "Voix du navigateur, même agent",
       "websocket": "Streaming temps réel",
       "toolCalling": "Exécution DeFi",
       "react": "Interface web",
@@ -110,7 +110,11 @@
     "actionLabels": {
       "bridge": "Route de bridge",
       "yield": "Analyse de rendement",
-      "risk": "Évaluation du risque"
+      "risk": "Évaluation du risque",
+      "mandate": "Mandat",
+      "place": "Placement",
+      "pause": "Pause",
+      "denied": "Bloqué"
     },
     "suggestions": {
       "bridge": "Bridge USDC depuis Base",
@@ -129,7 +133,7 @@
     "transcript": "Transcription",
     "waitingConversation": "En attente de conversation...",
     "startSessionHint": "Démarrez une session vocale pour voir les transcriptions ici",
-    "poweredBy": "Voix propulsée par ElevenLabs Conversational AI",
+    "poweredBy": "La voix est le micro du navigateur. L'agent et le mandat sont les mêmes que dans le chat.",
     "orbStart": "Démarrer la session vocale",
     "orbStop": "Arrêter la session vocale",
     "states": {
