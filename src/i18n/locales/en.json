@@ -114,7 +114,8 @@
       "mandate": "Mandate",
       "place": "Placement",
       "pause": "Pause",
-      "denied": "Blocked"
+      "denied": "Blocked",
+      "subguard": "Guarded payment"
     },
     "suggestions": {
       "bridge": "Bridge USDC from Base",

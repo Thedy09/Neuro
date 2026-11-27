@@ -23,6 +23,7 @@ from services.mandate_service import (
     parse_place_request,
 )
 from services.placement_service import placement_service
+from services.subguard_service import audit_payment, find_url
 from config import settings
 
 logger = structlog.get_logger()
@@ -236,6 +237,22 @@ def detect_intent(message: str) -> tuple[str, dict[str, Any]]:
     """Simple intent detection from natural language."""
     lower = message.lower()
 
+    if find_url(message) and any(
+        w in lower for w in ["acheter", "buy", "paiement", "payment", "subguard", "pay "]
+    ):
+        amount, _ = parse_place_request(message)
+        url = find_url(message) or ""
+        merchant = None
+        for candidate in re.findall(r"\b[1-9A-HJ-NP-Za-km-z]{32,44}\b", message):
+            if candidate not in url:
+                merchant = candidate
+                break
+        return "guarded_payment", {
+            "url": url,
+            "amount_usd": amount if amount is not None else 5,
+            "merchant_wallet": merchant,
+        }
+
     if any(w in lower for w in ["pause the mandate", "pause mandate", "arrête", "arrete", "revoke mandate"]):
         return "pause_mandate", {"paused": True}
     if any(w in lower for w in ["resume the mandate", "unpause", "reprends le mandat"]):
@@ -384,7 +401,7 @@ class NeuroAgent:
 
         # Policy verbs stay on the deterministic parser. An LLM must not
         # downgrade "place" or "mandate" into a yield brochure.
-        if keyword_intent in {"set_mandate", "pause_mandate", "place"}:
+        if keyword_intent in {"set_mandate", "pause_mandate", "place", "guarded_payment"}:
             return keyword_intent, keyword_params
 
         llm_result = await llm_service.classify_intent(message)
@@ -467,6 +484,11 @@ class NeuroAgent:
             )
             spoken = "Sign to pause the mandate." if paused else "Sign to resume the mandate."
             action = {"type": "pause", "data": _stringify({"paused": paused})}
+
+        elif intent == "guarded_payment":
+            response_text, spoken, action, tool_data = await self._guarded_payment(
+                wallet_address, params
+            )
 
         elif intent == "place":
             response_text, spoken, action, tool_data = await self._place(
@@ -555,7 +577,8 @@ class NeuroAgent:
                 "- **Yield analysis** — Find the best APY for your risk profile\n"
                 "- **Risk assessment** — Analyze your portfolio exposure\n"
                 "- **Mandate** — Say a cap once, then I can only prepare what fits\n"
-                "- **Place** — Deposit USDC into Kamino, or buy JitoSOL, inside that cap\n\n"
+                "- **Place** — Deposit USDC into Kamino, or buy JitoSOL, inside that cap\n"
+                "- **Guarded payment** — Audit a merchant page, then fund a one-shot vault\n\n"
                 "Just tell me what you'd like to do."
             )
             spoken = (
@@ -564,7 +587,7 @@ class NeuroAgent:
 
         # Upgrade the templated reply to a natural-language one when an LLM is
         # configured. Falls back silently to the template on any failure.
-        protected = action is not None and action.get("type") in {"denied", "mandate", "pause"}
+        protected = action is not None and action.get("type") in {"denied", "mandate", "pause", "subguard"}
         if tool_data is not None and llm_service.is_enabled and not protected:
             composed = await llm_service.compose_reply(message, intent, tool_data)
             if composed:
@@ -720,6 +743,70 @@ class NeuroAgent:
             ),
         }
         return text, spoken, action, built
+
+
+    async def _guarded_payment(self, wallet_address: str | None, params: dict) -> tuple:
+        url = str(params.get("url") or "")
+        amount = int(params.get("amount_usd") or 5)
+        merchant = params.get("merchant_wallet")
+        audit = await audit_payment(url, float(amount), merchant if isinstance(merchant, str) else None)
+        if not audit.approved:
+            spoken = audit.reason
+            return (
+                spoken,
+                spoken,
+                {"type": "subguard", "data": _stringify({**audit.as_dict(), "amount_usd": amount})},
+                audit.as_dict(),
+            )
+
+        # Dollar cap only. A merchant payment is not a Jito or Kamino placement.
+        guard = await self._guard(
+            wallet_address,
+            kind="bridge",
+            amount_usd=amount,
+            token="USDC",
+            protocol=None,
+        )
+        if guard is not None:
+            return (
+                guard["response"],
+                guard["spoken"],
+                guard["action"],
+                {**audit.as_dict(), "mandate": guard["decision"]},
+            )
+
+        if not audit.merchant_wallet:
+            spoken = (
+                f"Page checked for {amount} dollars. Give me the merchant address "
+                "before I fund a one-shot vault."
+            )
+            text = f"{audit.reason}\n\n{spoken}"
+        else:
+            spoken = (
+                f"Page checked. {amount} dollars, one merchant, ten minutes. "
+                "Sign the ephemeral vault. It can pay only that address."
+            )
+            text = (
+                f"{audit.reason}\n\n"
+                "The vault is funded with exactly this amount, payable only to the audited merchant, "
+                "and it expires in 10 minutes."
+            )
+        return (
+            text,
+            spoken,
+            {
+                "type": "subguard",
+                "data": _stringify(
+                    {
+                        **audit.as_dict(),
+                        "amount_usd": amount,
+                        "ttl_seconds": 600,
+                        "usdc_mint": settings.SUBGUARD_USDC_MINT,
+                    }
+                ),
+            },
+            audit.as_dict(),
+        )
 
 
 # Singleton

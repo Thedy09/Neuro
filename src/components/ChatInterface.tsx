@@ -24,7 +24,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useConnection, useWallet } from '@solana/wallet-adapter-react';
-import { Transaction, VersionedTransaction } from '@solana/web3.js';
+import { Keypair, PublicKey, Transaction, VersionedTransaction } from '@solana/web3.js';
 import VoiceSessionPanel from './VoiceSessionPanel';
 import UpgradeProModal from './UpgradeProModal';
 import { useSpeechVoice, type VoiceTranscript } from '@/hooks/useSpeechVoice';
@@ -36,11 +36,12 @@ import {
   mandatePda,
   wishFromAction,
 } from '@/lib/mandateTx';
+import { buildInitializeEphemeralVault } from '@/lib/subguardTx';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
 interface MessageAction {
-  type: 'bridge' | 'yield' | 'risk' | 'mandate' | 'place' | 'pause' | 'denied';
+  type: 'bridge' | 'yield' | 'risk' | 'mandate' | 'place' | 'pause' | 'denied' | 'subguard';
   data: Record<string, string>;
 }
 
@@ -119,6 +120,7 @@ const ActionCard: React.FC<{ action: MessageAction }> = ({ action }) => {
     place: TrendingUp,
     pause: Shield,
     denied: Shield,
+    subguard: Shield,
   };
   const labels = {
     bridge: t('chat.actionLabels.bridge'),
@@ -128,6 +130,7 @@ const ActionCard: React.FC<{ action: MessageAction }> = ({ action }) => {
     place: t('chat.actionLabels.place'),
     pause: t('chat.actionLabels.pause'),
     denied: t('chat.actionLabels.denied'),
+    subguard: t('chat.actionLabels.subguard'),
   };
   const Icon = icons[action.type];
   const visible = Object.entries(action.data).filter(([key]) => !HIDDEN_FIELDS.has(key));
@@ -159,6 +162,29 @@ const ActionCard: React.FC<{ action: MessageAction }> = ({ action }) => {
         setStatus(signature);
         return;
       }
+      if (action.type === 'subguard' && action.data.approved === 'true' && action.data.merchant_wallet) {
+        const session = Keypair.generate();
+        const amount = Number(action.data.amount_usd || '0');
+        const hash = action.data.terms_hash || '';
+        const terms = Uint8Array.from(Buffer.from(hash, 'hex'));
+        const sessionId = BigInt(Date.now());
+        const instructions = await buildInitializeEphemeralVault({
+          connection,
+          owner: publicKey,
+          sessionSigner: session.publicKey,
+          merchant: new PublicKey(action.data.merchant_wallet),
+          usdcMint: new PublicKey(action.data.usdc_mint),
+          sessionId,
+          maxAmount: BigInt(Math.round(amount * 1_000_000)),
+          ttlSeconds: Number(action.data.ttl_seconds || '600'),
+          termsHash: terms,
+        });
+        const tx = new Transaction().add(...instructions);
+        const signature = await sendTransaction(tx, connection);
+        await connection.confirmTransaction(signature, 'confirmed');
+        setStatus(`${signature} — session key stays in this tab only`);
+        return;
+      }
       if (action.type === 'place' && action.data.transaction) {
         const raw = Uint8Array.from(atob(action.data.transaction), (char) => char.charCodeAt(0));
         const vtx = VersionedTransaction.deserialize(raw);
@@ -187,7 +213,8 @@ const ActionCard: React.FC<{ action: MessageAction }> = ({ action }) => {
   const canSign =
     action.type === 'mandate' ||
     action.type === 'pause' ||
-    (action.type === 'place' && action.data.executable === 'true' && !!action.data.transaction);
+    (action.type === 'place' && action.data.executable === 'true' && !!action.data.transaction) ||
+    (action.type === 'subguard' && action.data.approved === 'true' && !!action.data.merchant_wallet);
 
   return (
     <motion.div
@@ -328,7 +355,7 @@ const ChatInterface: React.FC = () => {
 
         let action: MessageAction | undefined;
         const rawAction = result.action;
-        const known = ['bridge', 'yield', 'risk', 'mandate', 'place', 'pause', 'denied'] as const;
+        const known = ['bridge', 'yield', 'risk', 'mandate', 'place', 'pause', 'denied', 'subguard'] as const;
         if (rawAction && (known as readonly string[]).includes(rawAction.type)) {
           const data: Record<string, string> = {};
           for (const [k, v] of Object.entries(rawAction.data ?? {})) {

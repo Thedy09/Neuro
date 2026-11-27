@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     JUPITER_API_KEY: str = Field(default="")
     KAMINO_API_URL: str = Field(default="https://api.kamino.finance")
     KAMINO_USDC_VAULT: str = Field(default="HDsayqAsDWy3QvANGqh2yNraqcD8Fnjgh73Mhb3WRS5E")
+    FIRECRAWL_API_KEY: str = Field(default="")
+    # Circle devnet USDC. The ephemeral vault is denominated in this mint.
+    SUBGUARD_USDC_MINT: str = Field(default="4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU")
 
     # LI.FI
     LIFI_API_URL: str = Field(default="https://li.quest/v1")

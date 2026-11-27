@@ -1,4 +1,6 @@
 use anchor_lang::prelude::*;
+use anchor_spl::associated_token::AssociatedToken;
+use anchor_spl::token::{self, CloseAccount, Mint, Token, TokenAccount, Transfer};
 
 declare_id!("QnGoT9yvgVQkJ5DCQF55vVbJxDBM6i683vANbLcVicW");
 
@@ -235,6 +237,146 @@ pub mod neuro_vault {
             owner: mandate.owner,
             pro_expires_at: mandate.pro_expires_at,
         });
+        Ok(())
+    }
+
+    /// Fund a one-shot USDC vault. The agent only receives a session key that
+    /// can pay the audited merchant, up to max_amount, before the TTL.
+    pub fn initialize_ephemeral_vault(
+        ctx: Context<InitializeEphemeralVault>,
+        session_id: u64,
+        max_amount: u64,
+        ttl_seconds: i64,
+        terms_hash: [u8; 32],
+    ) -> Result<()> {
+        require!(max_amount > 0, ErrorCode::InvalidAmount);
+        require!(
+            (60..=3600).contains(&ttl_seconds),
+            ErrorCode::InvalidDuration
+        );
+        require!(
+            ctx.accounts.merchant_wallet.key() != Pubkey::default(),
+            ErrorCode::InvalidMerchant
+        );
+
+        let now = Clock::get()?.unix_timestamp;
+        let vault = &mut ctx.accounts.vault;
+        vault.owner = ctx.accounts.owner.key();
+        vault.session_signer = ctx.accounts.session_signer.key();
+        vault.merchant_wallet = ctx.accounts.merchant_wallet.key();
+        vault.session_id = session_id;
+        vault.max_amount = max_amount;
+        vault.spent_amount = 0;
+        vault.expires_at = now
+            .checked_add(ttl_seconds)
+            .ok_or(ErrorCode::Overflow)?;
+        vault.terms_hash = terms_hash;
+        vault.status = VaultStatus::Active;
+        vault.bump = ctx.bumps.vault;
+
+        token::transfer(
+            CpiContext::new(
+                ctx.accounts.token_program.to_account_info(),
+                Transfer {
+                    from: ctx.accounts.owner_ata.to_account_info(),
+                    to: ctx.accounts.vault_ata.to_account_info(),
+                    authority: ctx.accounts.owner.to_account_info(),
+                },
+            ),
+            max_amount,
+        )?;
+        Ok(())
+    }
+
+    pub fn execute_guarded_payment(ctx: Context<ExecuteGuardedPayment>, amount: u64) -> Result<()> {
+        require!(amount > 0, ErrorCode::InvalidAmount);
+        let now = Clock::get()?.unix_timestamp;
+        let (owner_key, session_id, bump, next) = {
+            let vault = &ctx.accounts.vault;
+            require!(vault.status == VaultStatus::Active, ErrorCode::VaultNotActive);
+            require!(now < vault.expires_at, ErrorCode::VaultExpired);
+            let next = vault
+                .spent_amount
+                .checked_add(amount)
+                .ok_or(ErrorCode::Overflow)?;
+            require!(next <= vault.max_amount, ErrorCode::ExceedsMaxBudget);
+            require!(
+                ctx.accounts.merchant_ata.owner == vault.merchant_wallet,
+                ErrorCode::InvalidMerchant
+            );
+            (vault.owner, vault.session_id.to_le_bytes(), vault.bump, next)
+        };
+        let seeds: &[&[u8]] = &[
+            b"subguard_vault",
+            owner_key.as_ref(),
+            session_id.as_ref(),
+            &[bump],
+        ];
+        token::transfer(
+            CpiContext::new_with_signer(
+                ctx.accounts.token_program.to_account_info(),
+                Transfer {
+                    from: ctx.accounts.vault_ata.to_account_info(),
+                    to: ctx.accounts.merchant_ata.to_account_info(),
+                    authority: ctx.accounts.vault.to_account_info(),
+                },
+                &[seeds],
+            ),
+            amount,
+        )?;
+        let vault = &mut ctx.accounts.vault;
+        vault.spent_amount = next;
+        vault.status = VaultStatus::Completed;
+        Ok(())
+    }
+
+    pub fn sweep_and_close(ctx: Context<SweepAndClose>) -> Result<()> {
+        let vault = &ctx.accounts.vault;
+        let now = Clock::get()?.unix_timestamp;
+        let expired = now >= vault.expires_at;
+        let done = vault.status == VaultStatus::Completed || vault.status == VaultStatus::Frozen;
+        require!(expired || done, ErrorCode::VaultStillActive);
+
+        let remaining = ctx.accounts.vault_ata.amount;
+        let owner_key = vault.owner;
+        let session_id = vault.session_id.to_le_bytes();
+        let bump = vault.bump;
+        let seeds: &[&[u8]] = &[
+            b"subguard_vault",
+            owner_key.as_ref(),
+            session_id.as_ref(),
+            &[bump],
+        ];
+        if remaining > 0 {
+            token::transfer(
+                CpiContext::new_with_signer(
+                    ctx.accounts.token_program.to_account_info(),
+                    Transfer {
+                        from: ctx.accounts.vault_ata.to_account_info(),
+                        to: ctx.accounts.owner_ata.to_account_info(),
+                        authority: ctx.accounts.vault.to_account_info(),
+                    },
+                    &[seeds],
+                ),
+                remaining,
+            )?;
+        }
+        token::close_account(CpiContext::new_with_signer(
+            ctx.accounts.token_program.to_account_info(),
+            CloseAccount {
+                account: ctx.accounts.vault_ata.to_account_info(),
+                destination: ctx.accounts.owner.to_account_info(),
+                authority: ctx.accounts.vault.to_account_info(),
+            },
+            &[seeds],
+        ))?;
+        Ok(())
+    }
+
+    pub fn emergency_freeze(ctx: Context<EmergencyFreeze>) -> Result<()> {
+        let vault = &mut ctx.accounts.vault;
+        require!(vault.status == VaultStatus::Active, ErrorCode::VaultNotActive);
+        vault.status = VaultStatus::Frozen;
         Ok(())
     }
 }
@@ -481,6 +623,123 @@ pub struct ProActivated {
     pub pro_expires_at: i64,
 }
 
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq)]
+pub enum VaultStatus {
+    Active,
+    Completed,
+    Frozen,
+}
+
+/// One payment, one merchant, one deadline. Seeds:
+/// [b"subguard_vault", owner, session_id].
+#[account]
+pub struct EphemeralVault {
+    pub owner: Pubkey,
+    pub session_signer: Pubkey,
+    pub merchant_wallet: Pubkey,
+    pub session_id: u64,
+    pub max_amount: u64,
+    pub spent_amount: u64,
+    pub expires_at: i64,
+    pub terms_hash: [u8; 32],
+    pub status: VaultStatus,
+    pub bump: u8,
+}
+
+impl EphemeralVault {
+    pub const LEN: usize = 32 + 32 + 32 + 8 + 8 + 8 + 8 + 32 + 1 + 1;
+}
+
+#[derive(Accounts)]
+#[instruction(session_id: u64)]
+pub struct InitializeEphemeralVault<'info> {
+    #[account(
+        init,
+        payer = owner,
+        space = 8 + EphemeralVault::LEN,
+        seeds = [b"subguard_vault", owner.key().as_ref(), &session_id.to_le_bytes()],
+        bump,
+    )]
+    pub vault: Account<'info, EphemeralVault>,
+    #[account(mut)]
+    pub owner: Signer<'info>,
+    /// CHECK: stored as the only key allowed to pay. It does not sign creation.
+    pub session_signer: UncheckedAccount<'info>,
+    /// CHECK: the single merchant allowed to receive funds.
+    pub merchant_wallet: UncheckedAccount<'info>,
+    pub usdc_mint: Account<'info, Mint>,
+    #[account(
+        mut,
+        associated_token::mint = usdc_mint,
+        associated_token::authority = owner,
+    )]
+    pub owner_ata: Account<'info, TokenAccount>,
+    #[account(
+        init,
+        payer = owner,
+        associated_token::mint = usdc_mint,
+        associated_token::authority = vault,
+    )]
+    pub vault_ata: Account<'info, TokenAccount>,
+    pub token_program: Program<'info, Token>,
+    pub associated_token_program: Program<'info, AssociatedToken>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct ExecuteGuardedPayment<'info> {
+    #[account(
+        mut,
+        seeds = [b"subguard_vault", vault.owner.as_ref(), &vault.session_id.to_le_bytes()],
+        bump = vault.bump,
+        has_one = session_signer @ ErrorCode::Unauthorized,
+    )]
+    pub vault: Account<'info, EphemeralVault>,
+    pub session_signer: Signer<'info>,
+    #[account(mut, associated_token::mint = usdc_mint, associated_token::authority = vault)]
+    pub vault_ata: Account<'info, TokenAccount>,
+    #[account(mut)]
+    pub merchant_ata: Account<'info, TokenAccount>,
+    pub usdc_mint: Account<'info, Mint>,
+    pub token_program: Program<'info, Token>,
+}
+
+#[derive(Accounts)]
+pub struct SweepAndClose<'info> {
+    #[account(
+        mut,
+        seeds = [b"subguard_vault", owner.key().as_ref(), &vault.session_id.to_le_bytes()],
+        bump = vault.bump,
+        has_one = owner @ ErrorCode::Unauthorized,
+        close = owner,
+    )]
+    pub vault: Account<'info, EphemeralVault>,
+    #[account(mut)]
+    pub owner: Signer<'info>,
+    #[account(mut, associated_token::mint = usdc_mint, associated_token::authority = vault)]
+    pub vault_ata: Account<'info, TokenAccount>,
+    #[account(
+        mut,
+        associated_token::mint = usdc_mint,
+        associated_token::authority = owner,
+    )]
+    pub owner_ata: Account<'info, TokenAccount>,
+    pub usdc_mint: Account<'info, Mint>,
+    pub token_program: Program<'info, Token>,
+}
+
+#[derive(Accounts)]
+pub struct EmergencyFreeze<'info> {
+    #[account(
+        mut,
+        seeds = [b"subguard_vault", owner.key().as_ref(), &vault.session_id.to_le_bytes()],
+        bump = vault.bump,
+        has_one = owner @ ErrorCode::Unauthorized,
+    )]
+    pub vault: Account<'info, EphemeralVault>,
+    pub owner: Signer<'info>,
+}
+
 // ── Error Codes ──────────────────────────────────────────────────���────
 
 #[error_code]
@@ -505,4 +764,14 @@ pub enum ErrorCode {
     InvalidDuration,
     #[msg("Treasury is not the config authority")]
     BadTreasury,
+    #[msg("Timestamp is past the ephemeral vault deadline")]
+    VaultExpired,
+    #[msg("Amount exceeds the vault ceiling")]
+    ExceedsMaxBudget,
+    #[msg("Destination is not the approved merchant")]
+    InvalidMerchant,
+    #[msg("Vault is not active")]
+    VaultNotActive,
+    #[msg("Vault is still inside its payment window")]
+    VaultStillActive,
 }
