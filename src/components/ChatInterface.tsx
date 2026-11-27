@@ -29,6 +29,7 @@ import VoiceSessionPanel from './VoiceSessionPanel';
 import UpgradeProModal from './UpgradeProModal';
 import { useSpeechVoice, type VoiceTranscript } from '@/hooks/useSpeechVoice';
 import { isNeuroApiConfigured, postAgentChat } from '@/lib/neuroApi';
+import { createWalletProof } from '@/lib/walletProof';
 import {
   buildMandateInstruction,
   buildPauseInstruction,
@@ -36,7 +37,12 @@ import {
   mandatePda,
   wishFromAction,
 } from '@/lib/mandateTx';
-import { buildInitializeEphemeralVault } from '@/lib/subguardTx';
+import {
+  buildGuardedPayment,
+  buildInitializeEphemeralVault,
+  decodeTermsHash,
+  randomSessionId,
+} from '@/lib/subguardTx';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -112,6 +118,13 @@ const ActionCard: React.FC<{ action: MessageAction }> = ({ action }) => {
   const { publicKey, sendTransaction } = useWallet();
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [funded, setFunded] = useState<{
+    session: Keypair;
+    sessionId: bigint;
+    merchant: string;
+    mint: string;
+    amount: number;
+  } | null>(null);
   const icons = {
     bridge: Globe,
     yield: TrendingUp,
@@ -163,26 +176,59 @@ const ActionCard: React.FC<{ action: MessageAction }> = ({ action }) => {
         return;
       }
       if (action.type === 'subguard' && action.data.approved === 'true' && action.data.merchant_wallet) {
-        const session = Keypair.generate();
         const amount = Number(action.data.amount_usd || '0');
-        const hash = action.data.terms_hash || '';
-        const terms = Uint8Array.from(Buffer.from(hash, 'hex'));
-        const sessionId = BigInt(Date.now());
-        const instructions = await buildInitializeEphemeralVault({
+        const mint = action.data.usdc_mint;
+        const merchant = action.data.merchant_wallet;
+        if (!mint) throw new Error('Missing USDC mint');
+        const micro = BigInt(Math.round(amount * 1_000_000));
+
+        if (!funded) {
+          const session = Keypair.generate();
+          const sessionId = randomSessionId();
+          const instructions = await buildInitializeEphemeralVault({
+            connection,
+            owner: publicKey,
+            sessionSigner: session.publicKey,
+            merchant: new PublicKey(merchant),
+            usdcMint: new PublicKey(mint),
+            sessionId,
+            maxAmount: micro,
+            ttlSeconds: Number(action.data.ttl_seconds || '600'),
+            termsHash: decodeTermsHash(action.data.terms_hash || ''),
+          });
+          const tx = new Transaction().add(...instructions);
+          const signature = await sendTransaction(tx, connection);
+          await connection.confirmTransaction(signature, 'confirmed');
+          setFunded({ session, sessionId, merchant, mint, amount });
+          try {
+            const spend = new Transaction().add(buildRecordSpendInstruction(publicKey, amount));
+            const spendSig = await sendTransaction(spend, connection);
+            await connection.confirmTransaction(spendSig, 'confirmed');
+            setStatus(`${signature} — vault funded. Pay the merchant next.`);
+          } catch {
+            setStatus(`${signature} — vault funded, mandate budget not updated. Pay the merchant next.`);
+          }
+          return;
+        }
+
+        const instructions = await buildGuardedPayment({
           connection,
           owner: publicKey,
-          sessionSigner: session.publicKey,
-          merchant: new PublicKey(action.data.merchant_wallet),
-          usdcMint: new PublicKey(action.data.usdc_mint),
-          sessionId,
-          maxAmount: BigInt(Math.round(amount * 1_000_000)),
-          ttlSeconds: Number(action.data.ttl_seconds || '600'),
-          termsHash: terms,
+          sessionSigner: funded.session.publicKey,
+          merchant: new PublicKey(funded.merchant),
+          usdcMint: new PublicKey(funded.mint),
+          sessionId: funded.sessionId,
+          amount: BigInt(Math.round(funded.amount * 1_000_000)),
         });
-        const tx = new Transaction().add(...instructions);
+        const { blockhash } = await connection.getLatestBlockhash();
+        const tx = new Transaction({ feePayer: publicKey, recentBlockhash: blockhash }).add(
+          ...instructions,
+        );
+        tx.partialSign(funded.session);
         const signature = await sendTransaction(tx, connection);
         await connection.confirmTransaction(signature, 'confirmed');
-        setStatus(`${signature} — session key stays in this tab only`);
+        setFunded(null);
+        setStatus(signature);
         return;
       }
       if (action.type === 'place' && action.data.transaction) {
@@ -243,7 +289,7 @@ const ActionCard: React.FC<{ action: MessageAction }> = ({ action }) => {
           className="mt-3 w-full py-2 rounded-md text-xs font-medium bg-primary text-primary-foreground hover:opacity-90 transition-opacity flex items-center justify-center gap-1 disabled:opacity-40"
         >
           {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
-          {t('chat.executeTransaction')} <ArrowUpRight className="w-3 h-3" />
+          {funded ? 'Pay the merchant' : t('chat.executeTransaction')} <ArrowUpRight className="w-3 h-3" />
         </button>
       )}
       {status && (
@@ -257,7 +303,7 @@ const ActionCard: React.FC<{ action: MessageAction }> = ({ action }) => {
 
 const ChatInterface: React.FC = () => {
   const navigate = useNavigate();
-  const { publicKey } = useWallet();
+  const { publicKey, signMessage } = useWallet();
   const { t } = useTranslation();
 
   // ── Text chat state ────────────────────────────────────────────────────
@@ -300,6 +346,11 @@ const ChatInterface: React.FC = () => {
 
   const voice = useSpeechVoice({
     walletAddress: publicKey?.toBase58(),
+    getWalletProof: async () => {
+      const wallet = publicKey?.toBase58();
+      if (!wallet || !signMessage) return null;
+      return createWalletProof(wallet, signMessage);
+    },
     onTranscript: handleTranscript,
     onQuotaExceeded: () => {
       setVoiceMode(false);
@@ -346,10 +397,14 @@ const ChatInterface: React.FC = () => {
 
     try {
       if (isNeuroApiConfigured()) {
+        const wallet = publicKey?.toBase58();
+        const proof = wallet && signMessage ? await createWalletProof(wallet, signMessage) : null;
         const result = await postAgentChat({
           message: trimmed,
           session_id: chatSessionIdRef.current,
-          wallet_address: publicKey?.toBase58(),
+          wallet_address: wallet,
+          wallet_message: proof?.wallet_message,
+          wallet_signature: proof?.wallet_signature,
         });
         chatSessionIdRef.current = result.session_id;
 
@@ -402,7 +457,7 @@ const ChatInterface: React.FC = () => {
     } finally {
       setIsTyping(false);
     }
-  }, [input, isTyping, publicKey, t]);
+  }, [input, isTyping, publicKey, signMessage, t]);
 
   // ── Voice toggle handler ──────────────────────────────────────────────
   const handleVoiceToggle = useCallback(() => {

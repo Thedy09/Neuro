@@ -20,6 +20,7 @@ import structlog
 
 from config import settings
 from services.agent_service import neuro_agent
+from services.wallet_proof import verify_wallet_proof
 from services.elevenlabs_service import ElevenLabsService, elevenlabs_service
 from services.usage_service import usage_service
 
@@ -52,8 +53,16 @@ def _enforce_voice_quota(request: Request, wallet_address: str | None) -> None:
 class AgentChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=2000)
     wallet_address: str | None = Field(default=None)
+    wallet_message: str | None = Field(default=None, max_length=200)
+    wallet_signature: str | None = Field(default=None, max_length=128)
     session_id: str | None = Field(default=None)
     channel: str = Field(default="text", pattern="^(text|voice)$")
+
+
+def _wallet_is_verified(body: AgentChatRequest) -> bool:
+    if not body.wallet_address or not body.wallet_message or not body.wallet_signature:
+        return False
+    return verify_wallet_proof(body.wallet_address, body.wallet_message, body.wallet_signature)
 
 
 class AgentChatResponse(BaseModel):
@@ -81,6 +90,7 @@ async def chat_with_agent(body: AgentChatRequest, request: Request):
         message=body.message,
         wallet_address=body.wallet_address,
         session_id=body.session_id,
+        wallet_verified=_wallet_is_verified(body),
     )
     return AgentChatResponse(**result)
 
@@ -103,6 +113,11 @@ async def agent_websocket(websocket: WebSocket, session_id: str):
             data = await websocket.receive_json()
             message = data.get("message", "")
             wallet = data.get("wallet_address")
+            verified = False
+            if wallet and data.get("wallet_message") and data.get("wallet_signature"):
+                verified = verify_wallet_proof(
+                    str(wallet), str(data.get("wallet_message")), str(data.get("wallet_signature"))
+                )
 
             if not message:
                 await websocket.send_json({"error": "Empty message"})
@@ -115,6 +130,7 @@ async def agent_websocket(websocket: WebSocket, session_id: str):
                 message=message,
                 wallet_address=wallet,
                 session_id=session_id,
+                wallet_verified=verified,
             )
 
             await websocket.send_json({

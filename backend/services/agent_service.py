@@ -24,6 +24,7 @@ from services.mandate_service import (
 )
 from services.placement_service import placement_service
 from services.subguard_service import audit_payment, find_url
+from services.wallet_proof import verify_wallet_proof
 from config import settings
 
 logger = structlog.get_logger()
@@ -437,6 +438,7 @@ class NeuroAgent:
         message: str,
         wallet_address: str | None = None,
         session_id: str | None = None,
+        wallet_verified: bool = False,
     ) -> dict:
         """Process a user message and return AI response with optional actions."""
         sid = session_id or str(uuid.uuid4())
@@ -487,12 +489,12 @@ class NeuroAgent:
 
         elif intent == "guarded_payment":
             response_text, spoken, action, tool_data = await self._guarded_payment(
-                wallet_address, params
+                wallet_address, params, wallet_verified
             )
 
         elif intent == "place":
             response_text, spoken, action, tool_data = await self._place(
-                message, wallet_address, params
+                message, wallet_address, params, wallet_verified
             )
 
         elif intent == "yield_analysis":
@@ -532,6 +534,7 @@ class NeuroAgent:
                     amount_usd=amount_usd,
                     token=token,
                     protocol=None,
+                    wallet_verified=wallet_verified,
                 )
                 if guard is not None:
                     response_text = guard["response"]
@@ -614,10 +617,19 @@ class NeuroAgent:
         amount_usd: int | None,
         token: str | None,
         protocol: str | None,
+        wallet_verified: bool = False,
     ) -> dict | None:
         """None when the execution is allowed. Otherwise a refusal payload."""
         import time
 
+        if wallet_address and not wallet_verified:
+            reason = "Sign with the wallet that owns the mandate. An unsigned address is not accepted."
+            return {
+                "response": reason,
+                "spoken": reason,
+                "decision": "wallet_unverified",
+                "action": {"type": "denied", "data": _stringify({"reason": reason})},
+            }
         if not wallet_address:
             reason = "Connect the wallet that owns the mandate. I will not prepare this without it."
             return {
@@ -670,7 +682,9 @@ class NeuroAgent:
             "action": {"type": "denied", "data": _stringify({"reason": decision.reason, "code": decision.code})},
         }
 
-    async def _place(self, message: str, wallet_address: str | None, params: dict) -> tuple:
+    async def _place(
+        self, message: str, wallet_address: str | None, params: dict, wallet_verified: bool = False
+    ) -> tuple:
         amount = params.get("amount_usd")
         protocol = params.get("protocol")
         if wallet_address and (amount is None or protocol is None):
@@ -697,6 +711,7 @@ class NeuroAgent:
             amount_usd=amount,
             token="USDC",
             protocol=protocol,
+            wallet_verified=wallet_verified,
         )
         if guard is not None:
             return guard["response"], guard["spoken"], guard["action"], {"mandate": guard["decision"]}
@@ -745,11 +760,18 @@ class NeuroAgent:
         return text, spoken, action, built
 
 
-    async def _guarded_payment(self, wallet_address: str | None, params: dict) -> tuple:
+    async def _guarded_payment(
+        self, wallet_address: str | None, params: dict, wallet_verified: bool = False
+    ) -> tuple:
         url = str(params.get("url") or "")
         amount = int(params.get("amount_usd") or 5)
         merchant = params.get("merchant_wallet")
-        audit = await audit_payment(url, float(amount), merchant if isinstance(merchant, str) else None)
+        audit = await audit_payment(
+            url,
+            float(amount),
+            merchant if isinstance(merchant, str) else None,
+            caller=wallet_address or "anonymous",
+        )
         if not audit.approved:
             spoken = audit.reason
             return (
@@ -766,6 +788,7 @@ class NeuroAgent:
             amount_usd=amount,
             token="USDC",
             protocol=None,
+            wallet_verified=wallet_verified,
         )
         if guard is not None:
             return (

@@ -97,6 +97,8 @@ export async function postProVerify(body: {
 export async function postAgentChat(body: {
   message: string;
   wallet_address?: string;
+  wallet_message?: string;
+  wallet_signature?: string;
   session_id?: string;
   channel?: "text" | "voice";
 }): Promise<AgentChatResponse> {

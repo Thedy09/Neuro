@@ -18,6 +18,22 @@ import { NEURO_PROGRAM_ID } from "@/lib/configAddress";
 
 const PROGRAM = new PublicKey(NEURO_PROGRAM_ID);
 const INIT = Uint8Array.from([184, 135, 64, 15, 120, 16, 213, 196]);
+const PAY = Uint8Array.from([141, 154, 249, 73, 22, 23, 54, 80]);
+
+export function decodeTermsHash(hex: string): Uint8Array {
+  if (!/^[0-9a-fA-F]{64}$/.test(hex)) {
+    throw new Error("terms_hash must be 64 hex characters");
+  }
+  return Uint8Array.from(Buffer.from(hex, "hex"));
+}
+
+export function randomSessionId(): bigint {
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
+  let id = 0n;
+  for (const byte of bytes) id = (id << 8n) + BigInt(byte);
+  return id === 0n ? 1n : id;
+}
 
 export function ephemeralVaultPda(owner: PublicKey, sessionId: bigint): PublicKey {
   const session = Buffer.alloc(8);
@@ -49,12 +65,15 @@ export async function buildInitializeEphemeralVault(args: {
     );
   }
 
+  if (args.termsHash.length !== 32) {
+    throw new Error("terms_hash must be 32 bytes");
+  }
   const data = Buffer.alloc(8 + 8 + 8 + 8 + 32);
   data.set(INIT, 0);
   data.writeBigUInt64LE(args.sessionId, 8);
   data.writeBigUInt64LE(args.maxAmount, 16);
   data.writeBigInt64LE(BigInt(args.ttlSeconds), 24);
-  Buffer.from(args.termsHash).copy(data, 32);
+  data.set(args.termsHash, 32);
 
   instructions.push(
     new TransactionInstruction({
@@ -70,6 +89,50 @@ export async function buildInitializeEphemeralVault(args: {
         { pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
         { pubkey: ASSOCIATED_TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
         { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+      ],
+      data,
+    }),
+  );
+  return instructions;
+}
+
+export async function buildGuardedPayment(args: {
+  connection: { getAccountInfo: (key: PublicKey) => Promise<unknown> };
+  owner: PublicKey;
+  sessionSigner: PublicKey;
+  merchant: PublicKey;
+  usdcMint: PublicKey;
+  sessionId: bigint;
+  amount: bigint;
+}): Promise<TransactionInstruction[]> {
+  const vault = ephemeralVaultPda(args.owner, args.sessionId);
+  const vaultAta = getAssociatedTokenAddressSync(args.usdcMint, vault, true);
+  const merchantAta = getAssociatedTokenAddressSync(args.usdcMint, args.merchant);
+  const instructions: TransactionInstruction[] = [];
+  if (!(await args.connection.getAccountInfo(merchantAta))) {
+    instructions.push(
+      createAssociatedTokenAccountInstruction(
+        args.owner,
+        merchantAta,
+        args.merchant,
+        args.usdcMint,
+      ),
+    );
+  }
+  const data = Buffer.alloc(16);
+  data.set(PAY, 0);
+  data.writeBigUInt64LE(args.amount, 8);
+  instructions.push(
+    new TransactionInstruction({
+      programId: PROGRAM,
+      keys: [
+        { pubkey: vault, isSigner: false, isWritable: true },
+        { pubkey: args.sessionSigner, isSigner: true, isWritable: false },
+        { pubkey: args.owner, isSigner: true, isWritable: false },
+        { pubkey: vaultAta, isSigner: false, isWritable: true },
+        { pubkey: merchantAta, isSigner: false, isWritable: true },
+        { pubkey: args.usdcMint, isSigner: false, isWritable: false },
+        { pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
       ],
       data,
     }),

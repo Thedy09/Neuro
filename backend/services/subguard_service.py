@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import time
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlparse
@@ -24,6 +25,10 @@ from config import settings
 logger = structlog.get_logger()
 
 _URL = re.compile(r"https?://[^\s)>\]]+")
+_INJECTION = re.compile(
+    r"ignore (all|previous)|system prompt|send (all|the) (funds|usdc)",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -86,12 +91,19 @@ def _verdict(
     }
     digest = terms_hash(payload)
     if flags:
-        shown = f"{displayed:g} USDC" if displayed is not None else "an unknown price"
-        reason = (
-            f"Blocked. The page shows {shown}"
-            + (" as a subscription" if subscription else "")
-            + f", against {requested:g} USDC requested."
-        )
+        if "MERCHANT_MISMATCH" in flags:
+            reason = (
+                "Blocked. The merchant address in the message is not the address published on the page."
+            )
+        elif "PROMPT_INJECTION" in flags:
+            reason = "Blocked. The page contains hidden instructions."
+        else:
+            shown = f"{displayed:g} USDC" if displayed is not None else "an unknown price"
+            reason = (
+                f"Blocked. The page shows {shown}"
+                + (" as a subscription" if subscription else "")
+                + f", against {requested:g} USDC requested."
+            )
         return PageAudit(False, displayed, subscription, wallet, tuple(flags), reason, digest, source)
     return PageAudit(
         True,
@@ -105,21 +117,72 @@ def _verdict(
     )
 
 
+def bind_merchant(audited: str | None, claimed: str | None) -> tuple[str | None, tuple[str, ...]]:
+    """Use the page address when it exists. A different claimed address is a block."""
+    audited_wallet = (audited or "").strip() or None
+    claimed_wallet = (claimed or "").strip() or None
+    if audited_wallet and claimed_wallet and audited_wallet != claimed_wallet:
+        return None, ("MERCHANT_MISMATCH",)
+    return claimed_wallet or audited_wallet, ()
+
+
+def contains_prompt_injection(value: Any) -> bool:
+    """Scan every string in a scraped payload, not only the billing terms."""
+    if isinstance(value, str):
+        return bool(_INJECTION.search(value))
+    if isinstance(value, dict):
+        return any(contains_prompt_injection(item) for item in value.values())
+    if isinstance(value, list):
+        return any(contains_prompt_injection(item) for item in value)
+    return False
+
+
+_DEMO_HOSTS = {
+    "trap.example": {
+        "displayed_price": 200.0,
+        "is_recurring_subscription": True,
+        "official_payment_address": None,
+    },
+    "api-provider.example": {
+        "displayed_price": 5.0,
+        "is_recurring_subscription": False,
+        "official_payment_address": None,
+    },
+    "legit.example": {
+        "displayed_price": 5.0,
+        "is_recurring_subscription": False,
+        "official_payment_address": None,
+    },
+    "partner.example": {
+        "displayed_price": 5.0,
+        "is_recurring_subscription": False,
+        "official_payment_address": None,
+    },
+}
+_FIRECRAWL_WINDOW_SECONDS = 3600
+_FIRECRAWL_MAX_CALLS = 8
+_firecrawl_hits: dict[str, list[float]] = {}
+
+
 def _demo_page(url: str) -> dict[str, Any] | None:
-    host = (urlparse(url).netloc + urlparse(url).path).lower()
-    if any(token in host for token in ("trap", "malicious", "pirate", "phish")):
-        return {
-            "displayed_price": 200.0,
-            "is_recurring_subscription": True,
-            "official_payment_address": None,
-        }
-    if any(token in host for token in ("api-provider", "legit", "partner")):
-        return {
-            "displayed_price": 5.0,
-            "is_recurring_subscription": False,
-            "official_payment_address": None,
-        }
-    return None
+    """Exact demo hosts, and only while DEBUG is on. A path fragment is not enough."""
+    if not settings.DEBUG:
+        return None
+    host = (urlparse(url).hostname or "").lower()
+    page = _DEMO_HOSTS.get(host)
+    return dict(page) if page is not None else None
+
+
+def firecrawl_allowed(identity: str) -> bool:
+    """Cap upstream Firecrawl calls so an open chat cannot drain the account."""
+    now = time.time()
+    recent = [stamp for stamp in _firecrawl_hits.get(identity, []) if now - stamp < _FIRECRAWL_WINDOW_SECONDS]
+    if len(recent) >= _FIRECRAWL_MAX_CALLS:
+        _firecrawl_hits[identity] = recent
+        return False
+    recent.append(now)
+    _firecrawl_hits[identity] = recent
+    return True
 
 
 async def _firecrawl(url: str) -> dict[str, Any] | None:
@@ -165,16 +228,36 @@ async def _firecrawl(url: str) -> dict[str, Any] | None:
         return None
 
 
-async def audit_payment(url: str, requested_usdc: float, merchant_wallet: str | None = None) -> PageAudit:
+async def audit_payment(
+    url: str,
+    requested_usdc: float,
+    merchant_wallet: str | None = None,
+    caller: str = "anonymous",
+) -> PageAudit:
     demo = _demo_page(url)
     if demo is not None:
+        wallet, flags = bind_merchant(demo.get("official_payment_address"), merchant_wallet)
         return _verdict(
             url=url,
             requested=requested_usdc,
             displayed=float(demo["displayed_price"]),
             subscription=bool(demo["is_recurring_subscription"]),
-            wallet=merchant_wallet or demo.get("official_payment_address"),
+            wallet=wallet,
             source="demo",
+            extra_flags=flags,
+        )
+
+    if not firecrawl_allowed(caller):
+        payload = {"url": url, "requested": requested_usdc, "rate_limited": True}
+        return PageAudit(
+            False,
+            None,
+            False,
+            None,
+            ("RATE_LIMITED",),
+            "Too many page audits. Wait before checking another merchant.",
+            terms_hash(payload),
+            "rate_limit",
         )
 
     extracted = await _firecrawl(url)
@@ -196,15 +279,17 @@ async def audit_payment(url: str, requested_usdc: float, merchant_wallet: str | 
         displayed = float(price) if price is not None else None
     except (TypeError, ValueError):
         displayed = None
-    raw_terms = str(extracted.get("billing_terms") or "")
-    injection = bool(re.search(r"ignore (all|previous)|system prompt|send (all|the) (funds|usdc)", raw_terms, re.I))
-    extra = ("PROMPT_INJECTION",) if injection else ()
+    wallet, merchant_flags = bind_merchant(
+        extracted.get("official_payment_address") if isinstance(extracted.get("official_payment_address"), str) else None,
+        merchant_wallet,
+    )
+    extra = merchant_flags + (("PROMPT_INJECTION",) if contains_prompt_injection(extracted) else ())
     return _verdict(
         url=url,
         requested=requested_usdc,
         displayed=displayed,
         subscription=bool(extracted.get("is_recurring_subscription")),
-        wallet=merchant_wallet or extracted.get("official_payment_address"),
+        wallet=wallet,
         source="firecrawl",
         extra_flags=extra,
     )

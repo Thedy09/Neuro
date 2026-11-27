@@ -25,6 +25,7 @@ import VoiceOrb from '@/components/VoiceOrb';
 import UpgradeProModal from '@/components/UpgradeProModal';
 import { useSpeechVoice, type VoiceState } from '@/hooks/useSpeechVoice';
 import { getVoiceUsage, isNeuroApiConfigured, type VoiceUsage } from '@/lib/neuroApi';
+import { createWalletProof } from '@/lib/walletProof';
 
 // ── Immersive waveform ───────────────────────────────────────────────────────
 
@@ -115,7 +116,7 @@ const Particles: React.FC<{ isActive: boolean }> = ({ isActive }) => {
 const Voice: React.FC = () => {
   const navigate = useNavigate();
   const transcriptRef = useRef<HTMLDivElement>(null);
-  const { publicKey } = useWallet();
+  const { publicKey, signMessage } = useWallet();
   const { t } = useTranslation();
 
   const stateLabel = (state: VoiceState) => t(`voicePage.states.${state}`);
@@ -140,6 +141,10 @@ const Voice: React.FC = () => {
 
   const voice = useSpeechVoice({
     walletAddress,
+    getWalletProof: async () => {
+      if (!walletAddress || !signMessage) return null;
+      return createWalletProof(walletAddress, signMessage);
+    },
     onError: (err) => setVoiceError(err),
     onQuotaExceeded: () => {
       refreshUsage();

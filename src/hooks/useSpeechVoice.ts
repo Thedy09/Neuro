@@ -35,6 +35,7 @@ interface BrowserRecognizer {
 
 interface UseSpeechVoiceOptions {
   walletAddress?: string;
+  getWalletProof?: () => Promise<{ wallet_message: string; wallet_signature: string } | null>;
   onTranscript?: (transcript: VoiceTranscript) => void;
   onError?: (error: string) => void;
   onStateChange?: (state: VoiceState) => void;
@@ -60,7 +61,7 @@ function toSpeech(text: string): string {
 }
 
 export function useSpeechVoice(options: UseSpeechVoiceOptions) {
-  const { walletAddress, onTranscript, onError, onStateChange, onQuotaExceeded } = options;
+  const { walletAddress, getWalletProof, onTranscript, onError, onStateChange, onQuotaExceeded } = options;
   const [state, setState] = useState<VoiceState>("idle");
   const [transcripts, setTranscripts] = useState<VoiceTranscript[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -157,9 +158,12 @@ export function useSpeechVoice(options: UseSpeechVoiceOptions) {
       pushTranscript("user", text);
       setVoiceState("processing");
       try {
+        const proof = (await getWalletProof?.()) ?? null;
         const result = await postAgentChat({
           message: text,
           wallet_address: walletAddress,
+          wallet_message: proof?.wallet_message,
+          wallet_signature: proof?.wallet_signature,
           session_id: sessionRef.current,
           channel: "voice",
         });
@@ -182,7 +186,7 @@ export function useSpeechVoice(options: UseSpeechVoiceOptions) {
         stop();
       }
     },
-    [onError, onQuotaExceeded, pushTranscript, setVoiceState, speak, stop, walletAddress],
+    [getWalletProof, onError, onQuotaExceeded, pushTranscript, setVoiceState, speak, stop, walletAddress],
   );
 
   listenRef.current = listen;

@@ -696,6 +696,9 @@ pub struct ExecuteGuardedPayment<'info> {
     )]
     pub vault: Account<'info, EphemeralVault>,
     pub session_signer: Signer<'info>,
+    /// The owner must sign too. A stolen session key cannot pay by itself.
+    #[account(address = vault.owner @ ErrorCode::Unauthorized)]
+    pub owner: Signer<'info>,
     #[account(mut, associated_token::mint = usdc_mint, associated_token::authority = vault)]
     pub vault_ata: Account<'info, TokenAccount>,
     #[account(mut)]
