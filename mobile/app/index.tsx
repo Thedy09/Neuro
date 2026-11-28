@@ -7,11 +7,19 @@ import Animated, {
   FadeInUp,
 } from "react-native-reanimated";
 import { VoiceOrb } from "../src/components/VoiceOrb";
+import { useI18n } from "../src/i18n";
 import { useWalletStore, CLUSTER_LABEL } from "../src/store/walletStore";
 
 export default function OnboardingScreen() {
   const router = useRouter();
   const { connected } = useWalletStore();
+  const { t, language, setLanguage } = useI18n();
+  const pillars = [
+    ["ai", t("hero.features.ai.label"), t("hero.features.ai.desc")],
+    ["crossChain", t("hero.features.crossChain.label"), t("hero.features.crossChain.desc")],
+    ["risk", t("hero.features.risk.label"), t("hero.features.risk.desc")],
+    ["subguard", t("hero.features.subguard.label"), t("hero.features.subguard.desc")],
+  ] as const;
 
   return (
     <View className="flex-1 bg-neuro-bg">
@@ -26,7 +34,7 @@ export default function OnboardingScreen() {
         className="absolute inset-0 opacity-10"
         style={{
           borderWidth: 0.5,
-          borderColor: "#1e1e3320",
+          borderColor: "#3A312820",
         }}
       />
 
@@ -36,27 +44,35 @@ export default function OnboardingScreen() {
           <View className="flex-row items-center bg-neuro-surface border border-neuro-border rounded-full px-4 py-2 mb-8">
             <View className="w-2 h-2 rounded-full bg-neuro-success mr-2" />
             <Text className="text-neuro-muted text-xs font-mono uppercase tracking-widest">
-              Solana {CLUSTER_LABEL} Live
+              {t("hero.badge", { cluster: CLUSTER_LABEL })}
             </Text>
           </View>
         </Animated.View>
 
+        <Pressable
+          onPress={() => setLanguage(language === "fr" ? "en" : "fr")}
+          className="absolute top-14 right-6"
+        >
+          <Text className="text-neuro-cyan text-xs font-semibold">
+            {language === "fr" ? "EN" : "FR"}
+          </Text>
+        </Pressable>
+
         {/* Heading */}
         <Animated.View entering={FadeInDown.delay(200).duration(800)}>
           <Text className="text-white text-4xl font-bold text-center mb-2 tracking-tight">
-            Your AI{" "}
-            <Text className="text-neuro-cyan">Wealth</Text>
+            {t("hero.titleLine1")}
+            <Text className="text-neuro-cyan">{t("hero.titleGradient")}</Text>
           </Text>
           <Text className="text-white text-4xl font-bold text-center mb-4 tracking-tight">
-            Operating System
+            {t("hero.titleLine2")}
           </Text>
         </Animated.View>
 
         {/* Subtitle */}
         <Animated.View entering={FadeInDown.delay(400).duration(600)}>
           <Text className="text-neuro-muted text-base text-center leading-6 mb-10 px-4">
-            Speak naturally. NEURO bridges, deposits, and optimizes your
-            cross-chain yield on Solana.
+            {t("hero.subtitle")}
           </Text>
         </Animated.View>
 
@@ -64,7 +80,7 @@ export default function OnboardingScreen() {
         <Animated.View entering={FadeInUp.delay(600).duration(800)}>
           <VoiceOrb size="lg" />
           <Text className="text-neuro-muted text-xs text-center mt-4 font-mono px-8">
-            "Move 300 USDC from Base to Solana and optimize my yield"
+            {t("hero.orbHint")}
           </Text>
         </Animated.View>
 
@@ -80,36 +96,35 @@ export default function OnboardingScreen() {
             className="bg-neuro-cyan rounded-xl py-4 items-center active:opacity-80"
           >
             <Text className="text-neuro-bg text-base font-semibold">
-              {connected ? "Launch Dashboard" : "Get Started"}
+              {connected ? t("hero.ctaConnected") : t("hero.ctaDisconnected")}
             </Text>
           </Pressable>
 
           <Pressable
-            onPress={() => router.push("/chat")}
+            onPress={() => router.push("/voice")}
             className="border border-neuro-border rounded-xl py-4 items-center active:opacity-80"
           >
             <Text className="text-white text-base font-medium">
-              Try AI Chat
+              {t("hero.ctaVoice")}
             </Text>
           </Pressable>
         </Animated.View>
 
-        {/* Features row */}
         <Animated.View
           entering={FadeInUp.delay(1000).duration(600)}
-          className="flex-row gap-4 mt-8"
+          className="mt-8 gap-2 px-2"
         >
-          {["AI-Powered", "Cross-Chain", "Risk-Managed"].map((f) => (
-            <View
-              key={f}
-              className="bg-neuro-surface border border-neuro-border rounded-lg px-3 py-2"
-            >
-              <Text className="text-neuro-muted text-[10px] font-medium">
-                {f}
-              </Text>
-            </View>
+          {pillars.map(([key, label, desc]) => (
+            <Text key={key} className="text-center text-xs text-neuro-muted">
+              <Text className="text-white font-medium">{label}</Text>
+              <Text className="text-neuro-cyan">{"  ·  "}</Text>
+              {desc}
+            </Text>
           ))}
         </Animated.View>
+        <Pressable onPress={() => router.push("/docs")} className="mt-6">
+          <Text className="text-neuro-muted text-xs">{t("nav.docs")}</Text>
+        </Pressable>
       </View>
     </View>
   );

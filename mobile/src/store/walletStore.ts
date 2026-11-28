@@ -10,6 +10,7 @@ import {
   SystemProgram,
   Transaction,
   TransactionInstruction,
+  VersionedTransaction,
 } from "@solana/web3.js";
 import bs58 from "bs58";
 
@@ -48,7 +49,7 @@ const MEMO_PROGRAM_ID = new PublicKey(
   "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"
 );
 
-const connection = new Connection(RPC_URL, "confirmed");
+export const connection = new Connection(RPC_URL, "confirmed");
 
 export function getVaultPda(owner: PublicKey): [PublicKey, number] {
   return PublicKey.findProgramAddressSync(
@@ -98,7 +99,8 @@ interface WalletState {
   disconnect: () => void;
   refreshBalance: () => Promise<void>;
   signTransaction: (tx: Transaction) => Promise<Transaction>;
-  signAndSendTransaction: (tx: Transaction) => Promise<string>;
+  signAndSendTransaction: (tx: Transaction | VersionedTransaction) => Promise<string>;
+  signMessage: (message: Uint8Array) => Promise<Uint8Array>;
   airdropDevnet: () => Promise<string>;
   signMemoAndDepositVault: (memo: string, lamports: number) => Promise<string>;
 }
@@ -191,7 +193,27 @@ export const useWalletStore = create<WalletState>((set, get) => ({
     return signedTx;
   },
 
-  signAndSendTransaction: async (tx: Transaction) => {
+  signMessage: async (message: Uint8Array) => {
+    const { authToken, publicKey } = get();
+    if (!authToken || !publicKey) throw new Error("Not connected");
+    let signature = new Uint8Array();
+    await transact(async (wallet: Web3MobileWallet) => {
+      await wallet.reauthorize({
+        auth_token: authToken,
+        identity: { name: "NEURO", uri: "https://neuro.app", icon: "favicon.ico" },
+      });
+      const signed = await wallet.signMessages({
+        addresses: [Buffer.from(publicKey.toBytes()).toString("base64")],
+        payloads: [message],
+      });
+      const raw = signed[0] as unknown;
+      signature =
+        raw instanceof Uint8Array ? raw : new Uint8Array(raw as ArrayLike<number>);
+    });
+    return signature;
+  },
+
+  signAndSendTransaction: async (tx: Transaction | VersionedTransaction) => {
     const { authToken } = get();
     if (!authToken) throw new Error("Not connected");
 

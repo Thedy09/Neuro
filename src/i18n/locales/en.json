@@ -102,6 +102,7 @@
     "typing": "NEURO is thinking...",
     "voiceBadge": "VOICE",
     "executeTransaction": "Execute Transaction",
+    "payMerchant": "Pay the merchant",
     "startVoice": "Start voice conversation",
     "inlineVoiceTitle": "Inline voice mode",
     "fullscreenVoice": "Open fullscreen voice mode",
@@ -121,7 +122,8 @@
     "suggestions": {
       "bridge": "Bridge USDC from Base",
       "yield": "Analyze my yield",
-      "risk": "Portfolio risk score"
+      "risk": "Portfolio risk score",
+      "subguard": "Pay a merchant once"
     }
   },
   "voicePage": {

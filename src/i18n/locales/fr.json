@@ -102,6 +102,7 @@
     "typing": "NEURO réfléchit...",
     "voiceBadge": "VOIX",
     "executeTransaction": "Exécuter la transaction",
+    "payMerchant": "Payer le marchand",
     "startVoice": "Démarrer la conversation vocale",
     "inlineVoiceTitle": "Mode vocal intégré",
     "fullscreenVoice": "Ouvrir le mode vocal plein écran",
@@ -121,7 +122,8 @@
     "suggestions": {
       "bridge": "Bridge USDC depuis Base",
       "yield": "Analyse mon rendement",
-      "risk": "Score de risque du portefeuille"
+      "risk": "Score de risque du portefeuille",
+      "subguard": "Paie un marchand une seule fois"
     }
   },
   "voicePage": {

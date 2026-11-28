@@ -6,10 +6,12 @@ import { PortfolioStats } from "../src/components/PortfolioStats";
 import { ActivePositions } from "../src/components/ActivePositions";
 import { ChainAllocation } from "../src/components/ChainAllocation";
 import { Header } from "../src/components/Header";
+import { useI18n } from "../src/i18n";
 import { useWalletStore } from "../src/store/walletStore";
 
 export default function DashboardScreen() {
   const router = useRouter();
+  const { t } = useI18n();
   const { connected, refreshBalance } = useWalletStore();
 
   useEffect(() => {
@@ -20,7 +22,7 @@ export default function DashboardScreen() {
 
   return (
     <View className="flex-1 bg-neuro-bg">
-      <Header title="Dashboard" showWallet />
+      <Header title={t("nav.dashboard")} showWallet />
 
       <ScrollView
         className="flex-1"
@@ -38,10 +40,10 @@ export default function DashboardScreen() {
           className="flex-row gap-3 mt-6"
         >
           {[
-            { label: "AI Chat", icon: "💬", route: "/chat" as const },
-            { label: "Voice", icon: "🎙️", route: "/voice" as const },
-            { label: "Vault", icon: "🔒", route: "/vault" as const },
-            { label: "History", icon: "📊", route: "/history" as const },
+            { label: t("dashboard.tabs.chat"), icon: "💬", route: "/chat" as const },
+            { label: t("dashboard.tabs.voice"), icon: "🎙️", route: "/voice" as const },
+            { label: t("dashboard.tabs.vault"), icon: "🔒", route: "/vault" as const },
+            { label: t("dashboard.tabs.history"), icon: "📊", route: "/history" as const },
           ].map((action) => (
             <Pressable
               key={action.label}
@@ -75,11 +77,12 @@ export default function DashboardScreen() {
 
 function BottomNav({ active }: { active: string }) {
   const router = useRouter();
+  const { t } = useI18n();
   const items = [
-    { key: "home", label: "Home", icon: "⌂", route: "/dashboard" as const },
-    { key: "chat", label: "Chat", icon: "◉", route: "/chat" as const },
-    { key: "vault", label: "Vault", icon: "◈", route: "/vault" as const },
-    { key: "history", label: "History", icon: "◷", route: "/history" as const },
+    { key: "home", label: t("nav.dashboard"), icon: "⌂", route: "/dashboard" as const },
+    { key: "chat", label: t("dashboard.tabs.chat"), icon: "◉", route: "/chat" as const },
+    { key: "vault", label: t("dashboard.tabs.vault"), icon: "◈", route: "/vault" as const },
+    { key: "history", label: t("dashboard.tabs.history"), icon: "◷", route: "/history" as const },
   ];
 
   return (

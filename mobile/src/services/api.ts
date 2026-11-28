@@ -56,7 +56,10 @@ export const agentApi = {
   chat: (params: {
     message: string;
     wallet_address?: string;
+    wallet_message?: string;
+    wallet_signature?: string;
     session_id?: string;
+    channel?: "text" | "voice";
   }) => request("/api/v1/agent/chat", { method: "POST", body: params }),
 
   getTools: () => request("/api/v1/agent/tools"),

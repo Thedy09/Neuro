@@ -10,6 +10,8 @@ import Animated, {
 import * as Haptics from "expo-haptics";
 import { Audio, InterruptionModeAndroid, InterruptionModeIOS } from "expo-av";
 import { VoiceOrb } from "../src/components/VoiceOrb";
+import { useI18n } from "../src/i18n";
+import { createWalletProof } from "../src/lib/walletProof";
 import { agentApi, voiceApi } from "../src/services/api";
 import { useWalletStore } from "../src/store/walletStore";
 
@@ -20,24 +22,23 @@ type VoiceState =
   | "thinking"
   | "speaking";
 
-const STATE_LABELS: Record<VoiceState, string> = {
-  idle: "Hold the mic to talk",
-  recording: "Listening — release to send",
-  transcribing: "Transcribing speech...",
-  thinking: "NEURO is thinking...",
-  speaking: "NEURO is speaking",
-};
-
-const DEMO_PROMPTS = [
-  "Move 300 USDC from Base to Solana and pick the best yield",
-  "What is my current portfolio risk score?",
-  "Recommend a conservative yield strategy on Solana",
-  "Bridge 0.05 ETH from Arbitrum to Solana",
-];
-
 export default function VoiceScreen() {
   const router = useRouter();
-  const { address } = useWalletStore();
+  const { t } = useI18n();
+  const { address, signMessage } = useWalletStore();
+  const stateLabels: Record<VoiceState, string> = {
+    idle: t("voicePage.states.idle"),
+    recording: t("voicePage.states.listening"),
+    transcribing: t("voicePage.states.processing"),
+    thinking: t("chat.typing"),
+    speaking: t("voicePage.states.speaking"),
+  };
+  const demoPrompts = [
+    t("chat.suggestions.bridge"),
+    t("chat.suggestions.risk"),
+    t("chat.suggestions.yield"),
+    t("chat.suggestions.subguard"),
+  ];
   const [state, setState] = useState<VoiceState>("idle");
   const [lastPrompt, setLastPrompt] = useState<string>("");
   const [lastResponse, setLastResponse] = useState<string>("");
@@ -121,21 +122,33 @@ export default function VoiceScreen() {
       setLastPrompt(prompt);
       setState("thinking");
       try {
+        let proof: { wallet_message?: string; wallet_signature?: string } = {};
+        if (address) {
+          try {
+            proof = await createWalletProof(address, signMessage);
+          } catch {
+            proof = {};
+          }
+        }
         const chat = (await agentApi.chat({
           message: prompt,
           wallet_address: address ?? undefined,
+          wallet_message: proof.wallet_message,
+          wallet_signature: proof.wallet_signature,
           session_id: sessionRef.current,
-        })) as { session_id: string; response: string };
+          channel: "voice",
+        })) as { session_id: string; response: string; spoken?: string | null };
         sessionRef.current = chat.session_id;
-        setLastResponse(chat.response);
-        await speakResponse(chat.response);
+        const spoken = chat.spoken || chat.response;
+        setLastResponse(spoken);
+        await speakResponse(spoken);
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
-        Alert.alert("Voice error", msg);
+        Alert.alert(t("voicePage.orbStart"), msg);
         setState("idle");
       }
     },
-    [address, speakResponse]
+    [address, signMessage, speakResponse, t]
   );
 
   const startRecording = useCallback(async () => {
@@ -143,10 +156,7 @@ export default function VoiceScreen() {
     try {
       const perm = await Audio.requestPermissionsAsync();
       if (!perm.granted) {
-        Alert.alert(
-          "Microphone needed",
-          "Enable microphone access in Android settings to talk to NEURO."
-        );
+        Alert.alert(t("voicePage.orbStart"), t("voicePage.poweredBy"));
         return;
       }
       await setRecordingMode();
@@ -158,7 +168,7 @@ export default function VoiceScreen() {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      Alert.alert("Recording failed", msg);
+      Alert.alert(t("voicePage.orbStart"), msg);
       setState("idle");
     }
   }, [state, setRecordingMode]);
@@ -183,10 +193,10 @@ export default function VoiceScreen() {
       await runPrompt(text);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      Alert.alert("Voice error", msg);
+      Alert.alert(t("voicePage.orbStart"), msg);
       setState("idle");
     }
-  }, [runPrompt, setPlaybackMode]);
+  }, [runPrompt, setPlaybackMode, t]);
 
   const handleOrbPress = useCallback(() => {
     if (state === "speaking") {
@@ -197,11 +207,11 @@ export default function VoiceScreen() {
       return;
     }
     if (state !== "idle") return;
-    const next = DEMO_PROMPTS[cyclePromptIdxRef.current % DEMO_PROMPTS.length];
+    const next = demoPrompts[cyclePromptIdxRef.current % demoPrompts.length];
     cyclePromptIdxRef.current += 1;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     runPrompt(next);
-  }, [state, runPrompt]);
+  }, [demoPrompts, state, runPrompt]);
 
   const micActive = state === "recording";
   const busy = state !== "idle" && state !== "recording";
@@ -215,7 +225,7 @@ export default function VoiceScreen() {
 
       <View className="px-4 pt-14 pb-3 flex-row items-center justify-between">
         <Pressable onPress={() => router.back()}>
-          <Text className="text-neuro-muted text-sm">← Back</Text>
+          <Text className="text-neuro-muted text-sm">← {t("voicePage.back")}</Text>
         </Pressable>
         <View className="flex-row items-center gap-2">
           <View
@@ -223,17 +233,17 @@ export default function VoiceScreen() {
               state === "idle" ? "bg-neuro-muted" : "bg-neuro-success"
             }`}
           />
-          <Text className="text-white text-sm font-semibold">Voice Mode</Text>
+          <Text className="text-white text-sm font-semibold">{t("nav.voice")}</Text>
         </View>
         <Pressable onPress={() => router.push("/chat")}>
-          <Text className="text-neuro-cyan text-sm">Text</Text>
+          <Text className="text-neuro-cyan text-sm">{t("voicePage.textChat")}</Text>
         </Pressable>
       </View>
 
       <View className="flex-1 items-center justify-center px-8">
         <Animated.View entering={FadeIn.duration(400)}>
           <Text className="text-neuro-muted text-xs font-mono uppercase tracking-widest mb-8 text-center">
-            {STATE_LABELS[state]}
+            {stateLabels[state]}
           </Text>
         </Animated.View>
 
@@ -254,7 +264,7 @@ export default function VoiceScreen() {
             </Text>
           ) : (
             <Text className="text-neuro-muted text-xs text-center mt-10 leading-5 px-6 font-mono">
-              Hold the mic below to ask anything, or tap the orb to cycle through demo prompts.
+              {t("voicePage.hints.idle")}
             </Text>
           )}
           {lastResponse ? (
@@ -282,13 +292,10 @@ export default function VoiceScreen() {
         </Pressable>
         <Text className="text-neuro-muted text-[10px] text-center mt-3">
           {micActive
-            ? "Release to send your voice to NEURO"
+            ? t("voicePage.states.listening")
             : busy
-            ? "Working..."
-            : "Hold to record · Tap orb for demo prompts"}
-        </Text>
-        <Text className="text-neuro-muted text-[9px] text-center mt-1">
-          The orb uses the same agent as chat. Hold-to-talk still needs a speech key.
+            ? t("voicePage.states.processing")
+            : t("voicePage.poweredBy")}
         </Text>
       </View>
     </View>

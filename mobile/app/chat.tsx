@@ -7,6 +7,7 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
+  Image,
 } from "react-native";
 import { useRouter } from "expo-router";
 import Animated, { FadeInDown } from "react-native-reanimated";
@@ -14,16 +15,18 @@ import * as Haptics from "expo-haptics";
 import { ChatBubble } from "../src/components/ChatBubble";
 import { ActionCard } from "../src/components/ActionCard";
 import { VoiceOrb } from "../src/components/VoiceOrb";
+import { useI18n } from "../src/i18n";
 import { useChatStore } from "../src/store/chatStore";
-
-const QUICK_PROMPTS = [
-  "Bridge USDC from Base",
-  "Analyze my yield",
-  "Portfolio risk score",
-];
 
 export default function ChatScreen() {
   const router = useRouter();
+  const { t } = useI18n();
+  const quickPrompts = [
+    t("chat.suggestions.bridge"),
+    t("chat.suggestions.yield"),
+    t("chat.suggestions.risk"),
+    t("chat.suggestions.subguard"),
+  ];
   const scrollRef = useRef<ScrollView>(null);
   const [input, setInput] = useState("");
   const { messages, isTyping, sendMessage } = useChatStore();
@@ -47,14 +50,14 @@ export default function ChatScreen() {
       {/* Header */}
       <View className="bg-neuro-surface border-b border-neuro-border px-4 pt-14 pb-3 flex-row items-center justify-between">
         <Pressable onPress={() => router.back()}>
-          <Text className="text-neuro-muted text-sm">← Back</Text>
+          <Text className="text-neuro-muted text-sm">← {t("voicePage.back")}</Text>
         </Pressable>
         <View className="flex-row items-center gap-2">
           <View className="w-2 h-2 rounded-full bg-neuro-success" />
-          <Text className="text-white text-sm font-semibold">NEURO AI</Text>
+          <Text className="text-white text-sm font-semibold">NEURO</Text>
         </View>
         <Pressable onPress={() => router.push("/voice")}>
-          <Text className="text-neuro-cyan text-sm">Voice</Text>
+          <Text className="text-neuro-cyan text-sm">{t("nav.voice")}</Text>
         </Pressable>
       </View>
 
@@ -73,7 +76,11 @@ export default function ChatScreen() {
             key={msg.id}
             entering={FadeInDown.delay(i * 50).duration(300)}
           >
-            <ChatBubble message={msg} />
+            <ChatBubble
+              message={
+                msg.id === "init" ? { ...msg, content: t("chat.welcome") } : msg
+              }
+            />
             {msg.action && <ActionCard action={msg.action} />}
           </Animated.View>
         ))}
@@ -81,14 +88,13 @@ export default function ChatScreen() {
         {isTyping && (
           <Animated.View entering={FadeInDown.duration(200)}>
             <View className="flex-row items-center gap-2 mt-2 mb-2">
-              <View className="w-7 h-7 rounded-full bg-neuro-cyan/20 items-center justify-center">
-                <Text className="text-neuro-cyan text-[10px] font-bold">
-                  N
-                </Text>
-              </View>
+              <Image
+                source={require("../assets/neuro-mark.png")}
+                style={{ width: 28, height: 28, borderRadius: 8 }}
+              />
               <View className="bg-neuro-surface border border-neuro-border rounded-2xl rounded-tl-sm px-4 py-3">
                 <Text className="text-neuro-muted text-xs">
-                  NEURO is thinking...
+                  {t("chat.typing")}
                 </Text>
               </View>
             </View>
@@ -103,7 +109,7 @@ export default function ChatScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={{ gap: 8 }}
         >
-          {QUICK_PROMPTS.map((prompt) => (
+          {quickPrompts.map((prompt) => (
             <Pressable
               key={prompt}
               onPress={() => setInput(prompt)}
@@ -124,8 +130,8 @@ export default function ChatScreen() {
           <TextInput
             value={input}
             onChangeText={setInput}
-            placeholder="Ask NEURO anything..."
-            placeholderTextColor="#6b7280"
+            placeholder={t("chat.placeholder")}
+            placeholderTextColor="#A89888"
             className="flex-1 text-white text-sm"
             onSubmitEditing={handleSend}
             returnKeyType="send"

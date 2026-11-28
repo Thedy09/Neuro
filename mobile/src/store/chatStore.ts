@@ -1,9 +1,18 @@
 import { create } from "zustand";
 import { agentApi } from "../services/api";
+import { createWalletProof } from "../lib/walletProof";
 import { useWalletStore } from "./walletStore";
 
 export interface ChatAction {
-  type: "bridge" | "yield" | "risk";
+  type:
+    | "bridge"
+    | "yield"
+    | "risk"
+    | "mandate"
+    | "place"
+    | "pause"
+    | "denied"
+    | "subguard";
   data: Record<string, string>;
 }
 
@@ -67,6 +76,18 @@ const SAMPLE_RESPONSES: Record<
       },
     },
   },
+  subguard: {
+    content:
+      "SubGuard pays one merchant, once, and only after the page is audited. Connect to the NEURO API so the audit can run before any USDC moves.",
+    action: {
+      type: "subguard",
+      data: {
+        merchant: "one",
+        uses: "once",
+        audit: "required",
+      },
+    },
+  },
 };
 
 function detectIntent(msg: string): string {
@@ -90,6 +111,14 @@ function detectIntent(msg: string): string {
     lower.includes("analyze")
   )
     return "risk";
+  if (
+    lower.includes("subguard") ||
+    lower.includes("buy") ||
+    lower.includes("pay ") ||
+    lower.includes("paiement") ||
+    lower.includes("merchant")
+  )
+    return "subguard";
   return "yield";
 }
 
@@ -97,13 +126,23 @@ function mapAgentActionToChatAction(
   action: { type: string; data: Record<string, unknown> } | null | undefined
 ): ChatAction | undefined {
   if (!action) return undefined;
-  if (action.type !== "bridge" && action.type !== "yield" && action.type !== "risk")
-    return undefined;
+  const known = [
+    "bridge",
+    "yield",
+    "risk",
+    "mandate",
+    "place",
+    "pause",
+    "denied",
+    "subguard",
+  ] as const;
+  const type = action.type as (typeof known)[number];
+  if (!known.includes(type)) return undefined;
   const data: Record<string, string> = {};
   for (const [k, v] of Object.entries(action.data ?? {})) {
     data[k] = typeof v === "string" ? v : String(v);
   }
-  return { type: action.type, data };
+  return { type, data };
 }
 
 let mobileChatSessionId: string | undefined;
@@ -113,8 +152,7 @@ export const useChatStore = create<ChatState>((set) => ({
     {
       id: "init",
       role: "assistant",
-      content:
-        "Hello. I'm NEURO, your AI wealth operating system. I can bridge assets, analyze yield opportunities, and manage your vault risk. What would you like to do?",
+      content: "",
       timestamp: new Date(),
     },
   ],
@@ -134,11 +172,23 @@ export const useChatStore = create<ChatState>((set) => ({
     }));
 
     try {
-      const wallet = useWalletStore.getState().address ?? undefined;
+      const walletState = useWalletStore.getState();
+      const wallet = walletState.address ?? undefined;
+      let proof: { wallet_message?: string; wallet_signature?: string } = {};
+      if (wallet) {
+        try {
+          proof = await createWalletProof(wallet, walletState.signMessage);
+        } catch {
+          proof = {};
+        }
+      }
       const result = (await agentApi.chat({
         message: text,
         session_id: mobileChatSessionId,
         wallet_address: wallet,
+        wallet_message: proof.wallet_message,
+        wallet_signature: proof.wallet_signature,
+        channel: "text",
       })) as {
         session_id: string;
         response: string;
