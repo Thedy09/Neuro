@@ -2,7 +2,7 @@
 
 ![NEURO Banner](src/assets/readme-banner.png)
 
-**NEURO** is a voice-first AI wealth operating system built on Solana. It combines real-time conversational AI (ElevenLabs), on-chain PDA vaults (Anchor), and a premium dark-themed dashboard into a single DeFi command center.
+**NEURO** is a voice-first AI wealth operating system built on Solana. You speak to the same agent as the chat. A mandate caps what it can prepare, and a one-shot vault pays a merchant only after the page is audited.
 
 ---
 
@@ -13,8 +13,8 @@
 | Repository | https://github.com/Thedy09/Neuro |
 | Backend API (FastAPI) | https://neuro-bii5.onrender.com — health: `/health`, docs: `/docs` |
 | Solana program (devnet) | [`QnGoT9yvgVQkJ5DCQF55vVbJxDBM6i683vANbLcVicW`](https://explorer.solana.com/address/QnGoT9yvgVQkJ5DCQF55vVbJxDBM6i683vANbLcVicW?cluster=devnet) |
-| Deploy signature (devnet) | [`29MSiLerLicTio2NTFT9srHo2HDv1YLCM9UGAMMJNNnjKm156TMJbRjXPTQCwACjsD7XTEeL2k28GBm4qKTTVH1E`](https://explorer.solana.com/tx/29MSiLerLicTio2NTFT9srHo2HDv1YLCM9UGAMMJNNnjKm156TMJbRjXPTQCwACjsD7XTEeL2k28GBm4qKTTVH1E?cluster=devnet) |
-| Frontend deploy | Vercel — set `VITE_API_URL=https://neuro-bii5.onrender.com` (see [Démo en ligne](#démo-en-ligne-hackathon)) |
+| Latest program upgrade (devnet) | [`49Dv44wLKrtZYqt4cM8NmVxfzWnew9DVK1GCJvcgQiStSAjKzJrFV5TAbru3hmBr4VcE8ZG84aMkDyHUav4L5oPf`](https://explorer.solana.com/tx/49Dv44wLKrtZYqt4cM8NmVxfzWnew9DVK1GCJvcgQiStSAjKzJrFV5TAbru3hmBr4VcE8ZG84aMkDyHUav4L5oPf?cluster=devnet) |
+| Frontend | https://neuro-gilt.vercel.app |
 
 > Free Render plan can cold-start (~30 s on first request). Hit `/health` once before opening the front for the judges.
 
@@ -24,20 +24,23 @@
 
 ### Voice-First AI Interface
 
-NEURO's core interaction model is voice. Users speak natural language DeFi commands and NEURO responds with real-time voice streaming powered by ElevenLabs Conversational AI.
+NEURO's core interaction model is voice. The browser microphone and speech synthesis talk to the same agent as the text chat. ElevenLabs stays available on the server for mobile speech when `ELEVENLABS_API_KEY` is set. It is not required for the web demo.
 
-- **Real WebSocket streaming** — Full-duplex audio via ElevenLabs Conversational AI WebSocket API
-- **Browser microphone capture** — PCM16 encoding via ScriptProcessor with echo cancellation and noise suppression
-- **Live audio playback** — Web Audio API playback queue with analyser-driven volume visualization
-- **Waveform visualizer** — 48-bar frequency display driven by real audio volume data
-- **Live transcripts** — Real-time user + agent transcript stream with timestamps
-- **Client tool calls** — Agent can invoke client-side tools (yield analysis, bridge routes, risk scoring)
-- **Inline + fullscreen modes** — Voice available in the chat panel or as an immersive fullscreen page at `/voice`
+- **Same agent as chat** — voice posts to `/api/v1/agent/chat` and speaks the short receipt
+- **Wallet proof** — a connected wallet signs `NEURO-WALLET:<address>:<time>` before the agent reads that wallet's mandate
+- **Inline + fullscreen modes** — voice in the chat panel, or immersive at `/voice`
 
 **Example commands:**
 > "Move 300 USDC from Base to Solana and optimize my yield"
 > "What's my portfolio risk score?"
 > "Find the best stablecoin yield under 10% risk"
+
+Scripted payment demo, exact hosts only, when `SUBGUARD_DEMO=true`:
+
+> "buy 5 USDC at https://api-provider.example/pricing"
+> "buy 5 USDC at https://trap.example/pricing"
+
+The first page matches. The second is a hidden subscription and is refused before any vault is funded. Any other host is audited with Firecrawl when `FIRECRAWL_API_KEY` is set.
 
 ### On-Chain PDA Vaults (Solana)
 

@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     KAMINO_API_URL: str = Field(default="https://api.kamino.finance")
     KAMINO_USDC_VAULT: str = Field(default="HDsayqAsDWy3QvANGqh2yNraqcD8Fnjgh73Mhb3WRS5E")
     FIRECRAWL_API_KEY: str = Field(default="")
+    # Exact demo hosts (api-provider.example, trap.example) for the scripted demo.
+    # A path fragment such as evil.com/api-provider never matches.
+    SUBGUARD_DEMO: bool = Field(default=False)
     # Circle devnet USDC. The ephemeral vault is denominated in this mint.
     SUBGUARD_USDC_MINT: str = Field(default="4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU")
 

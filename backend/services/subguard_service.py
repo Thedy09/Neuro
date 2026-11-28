@@ -165,8 +165,8 @@ _firecrawl_hits: dict[str, list[float]] = {}
 
 
 def _demo_page(url: str) -> dict[str, Any] | None:
-    """Exact demo hosts, and only while DEBUG is on. A path fragment is not enough."""
-    if not settings.DEBUG:
+    """Exact demo hosts, and only when SUBGUARD_DEMO is on. A path fragment is not enough."""
+    if not settings.SUBGUARD_DEMO:
         return None
     host = (urlparse(url).hostname or "").lower()
     page = _DEMO_HOSTS.get(host)

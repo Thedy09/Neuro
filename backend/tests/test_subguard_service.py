@@ -13,7 +13,7 @@ from services.wallet_proof import verify_wallet_proof
 
 @pytest.fixture(autouse=True)
 def _enable_demo_hosts(monkeypatch):
-    monkeypatch.setattr(settings, "DEBUG", True)
+    monkeypatch.setattr(settings, "SUBGUARD_DEMO", True)
 
 
 @pytest.mark.asyncio
@@ -55,8 +55,8 @@ def test_injection_is_found_outside_billing_terms():
 
 
 @pytest.mark.asyncio
-async def test_demo_hosts_are_ignored_when_debug_is_off(monkeypatch):
-    monkeypatch.setattr(settings, "DEBUG", False)
+async def test_demo_hosts_are_ignored_unless_the_demo_flag_is_on(monkeypatch):
+    monkeypatch.setattr(settings, "SUBGUARD_DEMO", False)
     audit = await audit_payment("https://evil.example/api-provider/checkout", 5)
     assert audit.approved is False
     assert "UNAUDITED" in audit.risk_flags
