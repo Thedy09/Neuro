@@ -6,63 +6,64 @@
 
 @layer base {
   :root {
-    --background: 220 15% 4%;
-    --foreground: 210 20% 95%;
+    --background: 30 12% 6%;
+    --foreground: 34 42% 93%;
 
-    --card: 220 15% 7%;
-    --card-foreground: 210 20% 95%;
+    --card: 30 16% 9%;
+    --card-foreground: 34 42% 93%;
 
-    --popover: 220 15% 7%;
-    --popover-foreground: 210 20% 95%;
+    --popover: 30 16% 9%;
+    --popover-foreground: 34 42% 93%;
 
-    --primary: 187 90% 51%;
-    --primary-foreground: 220 15% 4%;
+    --primary: 22 72% 56%;
+    --primary-foreground: 30 12% 6%;
 
-    --secondary: 220 14% 12%;
-    --secondary-foreground: 210 20% 85%;
+    --secondary: 30 14% 13%;
+    --secondary-foreground: 34 24% 82%;
 
-    --muted: 220 14% 14%;
-    --muted-foreground: 215 15% 50%;
+    --muted: 30 12% 14%;
+    --muted-foreground: 30 14% 62%;
 
-    --accent: 187 90% 51%;
-    --accent-foreground: 220 15% 4%;
+    --accent: 22 72% 56%;
+    --accent-foreground: 30 12% 6%;
 
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 210 20% 95%;
+    --destructive: 4 72% 48%;
+    --destructive-foreground: 34 42% 93%;
 
-    --success: 160 72% 46%;
-    --success-foreground: 220 15% 4%;
+    --success: 145 28% 42%;
+    --success-foreground: 34 42% 93%;
 
-    --warning: 38 92% 50%;
-    --warning-foreground: 220 15% 4%;
+    --warning: 32 78% 52%;
+    --warning-foreground: 30 12% 6%;
 
-    --border: 220 14% 16%;
-    --input: 220 14% 14%;
-    --ring: 187 90% 51%;
+    --border: 30 12% 18%;
+    --input: 30 12% 14%;
+    --ring: 22 72% 56%;
 
     --radius: 0.75rem;
 
-    --sidebar-background: 220 15% 6%;
-    --sidebar-foreground: 210 20% 85%;
-    --sidebar-primary: 187 90% 51%;
-    --sidebar-primary-foreground: 220 15% 4%;
-    --sidebar-accent: 220 14% 12%;
-    --sidebar-accent-foreground: 210 20% 85%;
-    --sidebar-border: 220 14% 14%;
-    --sidebar-ring: 187 90% 51%;
+    --sidebar-background: 30 14% 7%;
+    --sidebar-foreground: 34 24% 82%;
+    --sidebar-primary: 22 72% 56%;
+    --sidebar-primary-foreground: 30 12% 6%;
+    --sidebar-accent: 30 14% 13%;
+    --sidebar-accent-foreground: 34 24% 82%;
+    --sidebar-border: 30 12% 16%;
+    --sidebar-ring: 22 72% 56%;
 
-    --gradient-primary: linear-gradient(135deg, hsl(187 90% 51%) 0%, hsl(199 89% 48%) 100%);
-    --gradient-glow: linear-gradient(135deg, hsl(187 90% 51% / 0.2) 0%, hsl(199 89% 48% / 0.05) 100%);
-    --gradient-card: linear-gradient(145deg, hsl(220 15% 9%) 0%, hsl(220 15% 6%) 100%);
-    --gradient-surface: linear-gradient(180deg, hsl(220 15% 8%) 0%, hsl(220 15% 5%) 100%);
-    --gradient-orb: radial-gradient(circle, hsl(187 90% 51% / 0.6) 0%, hsl(199 89% 48% / 0.2) 50%, transparent 70%);
+    --gradient-primary: linear-gradient(135deg, hsl(22 72% 56%) 0%, hsl(28 70% 68%) 100%);
+    --gradient-glow: linear-gradient(135deg, hsl(22 72% 56% / 0.18) 0%, hsl(28 70% 68% / 0.04) 100%);
+    --gradient-card: linear-gradient(145deg, hsl(30 16% 11%) 0%, hsl(30 14% 7%) 100%);
+    --gradient-surface: linear-gradient(180deg, hsl(30 14% 9%) 0%, hsl(30 12% 6%) 100%);
+    --gradient-orb: radial-gradient(circle, hsl(22 72% 56% / 0.45) 0%, hsl(22 72% 56% / 0.12) 50%, transparent 70%);
 
-    --shadow-glow: 0 0 30px hsl(187 90% 51% / 0.15);
-    --shadow-glow-strong: 0 0 60px hsl(187 90% 51% / 0.25);
+    --shadow-glow: 0 0 30px hsl(22 72% 56% / 0.16);
+    --shadow-glow-strong: 0 0 60px hsl(22 72% 56% / 0.24);
     --shadow-card: 0 4px 24px hsl(0 0% 0% / 0.4);
     --shadow-elevated: 0 8px 40px hsl(0 0% 0% / 0.5);
 
     --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+    --font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
 
     --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -135,49 +136,49 @@
   }
 }
 
+/* Unlayered so these beat the wallet-adapter stylesheet. */
+.wallet-adapter-button-trigger,
+.wallet-adapter-button {
+  background: hsl(var(--primary)) !important;
+  border: 1px solid hsl(22 72% 48%) !important;
+  border-radius: var(--radius) !important;
+  font-family: var(--font-sans) !important;
+  font-weight: 600 !important;
+  font-size: 0.875rem !important;
+  color: hsl(var(--primary-foreground)) !important;
+  transition: var(--transition-smooth) !important;
+  padding: 0.5rem 1.25rem !important;
+  height: auto !important;
+}
+
+.wallet-adapter-button-trigger:hover,
+.wallet-adapter-button:hover {
+  background: hsl(22 72% 50%) !important;
+  border-color: hsl(22 72% 50%) !important;
+  box-shadow: var(--shadow-glow) !important;
+}
+
+.wallet-adapter-modal-wrapper {
+  background: hsl(var(--card)) !important;
+  border: 1px solid hsl(var(--border)) !important;
+  border-radius: var(--radius) !important;
+}
+
+.wallet-adapter-modal-title {
+  color: hsl(var(--foreground)) !important;
+  font-family: var(--font-sans) !important;
+}
+
+.wallet-adapter-modal-list li {
+  background: hsl(var(--secondary)) !important;
+  border-radius: calc(var(--radius) - 2px) !important;
+}
+
+.wallet-adapter-modal-list li:hover {
+  background: hsl(var(--muted)) !important;
+}
+
 @layer components {
-  /* Wallet button overrides */
-  .wallet-adapter-button-trigger,
-  .wallet-adapter-button {
-    background: hsl(var(--secondary)) !important;
-    border: 1px solid hsl(var(--border)) !important;
-    border-radius: var(--radius) !important;
-    font-family: var(--font-sans) !important;
-    font-weight: 500 !important;
-    font-size: 0.875rem !important;
-    color: hsl(var(--foreground)) !important;
-    transition: var(--transition-smooth) !important;
-    padding: 0.5rem 1.25rem !important;
-    height: auto !important;
-  }
-
-  .wallet-adapter-button-trigger:hover,
-  .wallet-adapter-button:hover {
-    background: hsl(var(--muted)) !important;
-    border-color: hsl(var(--primary) / 0.4) !important;
-    box-shadow: var(--shadow-glow) !important;
-  }
-
-  .wallet-adapter-modal-wrapper {
-    background: hsl(var(--card)) !important;
-    border: 1px solid hsl(var(--border)) !important;
-    border-radius: var(--radius) !important;
-  }
-
-  .wallet-adapter-modal-title {
-    color: hsl(var(--foreground)) !important;
-    font-family: var(--font-sans) !important;
-  }
-
-  .wallet-adapter-modal-list li {
-    background: hsl(var(--secondary)) !important;
-    border-radius: calc(var(--radius) - 2px) !important;
-  }
-
-  .wallet-adapter-modal-list li:hover {
-    background: hsl(var(--muted)) !important;
-  }
-
   /* Glass morphism */
   .glass {
     background: hsl(var(--card) / 0.6);

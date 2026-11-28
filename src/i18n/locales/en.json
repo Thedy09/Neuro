@@ -29,7 +29,8 @@
     "features": {
       "ai": { "label": "AI-Powered", "desc": "Natural language DeFi execution" },
       "crossChain": { "label": "Cross-Chain", "desc": "Bridge any chain to Solana" },
-      "risk": { "label": "Risk-Managed", "desc": "Smart vault risk scoring" }
+      "risk": { "label": "Risk-Managed", "desc": "Smart vault risk scoring" },
+      "subguard": { "label": "SubGuard", "desc": "One merchant, once, after the page is audited" }
     }
   },
   "architecture": {

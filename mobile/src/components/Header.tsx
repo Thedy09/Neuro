@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Text, Pressable } from "react-native";
+import { View, Text, Pressable, Image } from "react-native";
 import { useRouter } from "expo-router";
 import { useWalletStore } from "../store/walletStore";
 
@@ -27,12 +27,11 @@ export function Header({ title, showBack, showWallet }: HeaderProps) {
         </Pressable>
       ) : (
         <View className="flex-row items-center gap-2">
-          <View className="w-7 h-7 rounded-full bg-neuro-cyan/20 items-center justify-center">
-            <Text className="text-neuro-cyan text-[10px] font-bold">N</Text>
-          </View>
-          <Text className="text-white text-sm font-bold tracking-tight">
-            NEURO
-          </Text>
+          <Image
+            source={require("../../assets/neuro-mark.png")}
+            style={{ width: 28, height: 28, borderRadius: 7 }}
+          />
+          <Text className="text-white text-sm font-bold tracking-tight">NEURO</Text>
         </View>
       )}
 

@@ -16,6 +16,7 @@ import Index from './pages/Index';
 // (charts, audio pipeline) that the landing page should not pay for.
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Voice = lazy(() => import('./pages/Voice'));
+const Docs = lazy(() => import('./pages/Docs'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
 const RouteFallback = () => (
@@ -38,6 +39,7 @@ const App = () => {
                 <Route path="/" element={<Index />} />
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/voice" element={<Voice />} />
+                <Route path="/docs" element={<Docs />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>

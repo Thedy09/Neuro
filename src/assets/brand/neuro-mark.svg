@@ -1,32 +1,7 @@
-<svg width="160" height="160" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="NEURO">
-  <defs>
-    <linearGradient id="nGrad" x1="14" y1="50" x2="50" y2="12" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#16E0EE"/>
-      <stop offset="1" stop-color="#1AA6F5"/>
-    </linearGradient>
-    <radialGradient id="nGlow" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#19D6F0" stop-opacity="0.55"/>
-      <stop offset="0.55" stop-color="#19A6F0" stop-opacity="0.10"/>
-      <stop offset="1" stop-color="#19A6F0" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-
-  <!-- ambient glow -->
-  <circle cx="32" cy="32" r="30" fill="url(#nGlow)"/>
-
-  <!-- neural orbit ring -->
-  <circle cx="32" cy="32" r="26" stroke="url(#nGrad)" stroke-opacity="0.30" stroke-width="1.5" fill="none"/>
-
-  <!-- orbiting synapse nodes: cyan signal + plasma-violet intelligence -->
-  <circle cx="55" cy="20" r="2.4" fill="#16E0EE"/>
-  <circle cx="11" cy="46" r="2.0" fill="#7C5CFF"/>
-
-  <!-- the signal: a voice waveform that is also a rising wealth curve -->
-  <g fill="url(#nGrad)">
-    <rect x="14" y="34" width="4.4" height="12" rx="2.2"/>
-    <rect x="22" y="24" width="4.4" height="22" rx="2.2"/>
-    <rect x="30" y="30" width="4.4" height="16" rx="2.2"/>
-    <rect x="38" y="19" width="4.4" height="27" rx="2.2"/>
-    <rect x="46" y="13" width="4.4" height="33" rx="2.2"/>
+<svg width="512" height="512" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="NEURO">
+  <rect width="64" height="64" rx="15" fill="#100E0C"/>
+  <g fill="none" stroke="#E07A3D" stroke-width="7.6" stroke-linecap="butt">
+    <path d="M7 49C14 50 17 36 23 26C28 17.5 33.5 14 39.5 18"/>
+    <path d="M47.5 14C53 10 58.5 7.5 66 3"/>
   </g>
 </svg>

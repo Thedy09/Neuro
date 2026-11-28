@@ -1,0 +1,10 @@
+<svg width="1500" height="500" viewBox="0 0 1500 500" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="NEURO">
+  <rect width="1500" height="500" fill="#100E0C"/>
+  <g transform="translate(48 18) scale(6.6)" fill="none" stroke="#E07A3D" stroke-width="7.6" stroke-linecap="butt">
+    <path d="M7 49C14 50 17 36 23 26C28 17.5 33.5 14 39.5 18"/>
+    <path d="M47.5 14C53 10 58.5 7.5 66 3"/>
+  </g>
+  <text x="640" y="230" fill="#F4EDE4" font-family="Space Grotesk, Inter, sans-serif" font-size="84" font-weight="700" letter-spacing="-1.5">NEURO</text>
+  <text x="644" y="286" fill="#C9B8A6" font-family="Inter, sans-serif" font-size="28">Your voice. Smart risk. Real yield.</text>
+  <text x="644" y="334" fill="#E07A3D" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="16" letter-spacing="3.2">SUBGUARD  ·  ONE PAYMENT</text>
+</svg>

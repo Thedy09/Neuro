@@ -7,7 +7,7 @@ const LAYER_META = [
   { key: 'frontend', icon: Smartphone, tech: ['React 18', 'Expo', 'Zustand', 'NativeWind'] },
   { key: 'ai', icon: Brain, tech: ['Web Speech', 'One agent', 'Mandate', 'Receipt'] },
   { key: 'backend', icon: Server, tech: ['FastAPI', 'LI.FI', 'QuickNode', 'Pydantic v2'] },
-  { key: 'contracts', icon: Shield, tech: ['Anchor', 'Rust', 'PDA Vaults', 'Risk Scoring'] },
+  { key: 'contracts', icon: Shield, tech: ['Anchor', 'Rust', 'PDA Vaults', 'SubGuard'] },
 ] as const;
 
 const ArchitectureSection: React.FC = () => {
@@ -37,7 +37,7 @@ const ArchitectureSection: React.FC = () => {
             <Layers className="w-3.5 h-3.5 text-primary" />
             <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{t('architecture.badge')}</span>
           </div>
-          <h2 className="text-3xl sm:text-4xl font-bold text-foreground mb-4">
+          <h2 className="font-display text-3xl sm:text-4xl font-bold text-foreground mb-4">
             {t('architecture.title')}<span className="gradient-text">{t('architecture.titleGradient')}</span>
           </h2>
           <p className="text-muted-foreground max-w-xl mx-auto">

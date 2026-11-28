@@ -6,14 +6,14 @@ module.exports = {
     extend: {
       colors: {
         neuro: {
-          bg: "#080810",
-          surface: "#0f0f1a",
-          card: "#141422",
-          border: "#1e1e33",
-          muted: "#6b7280",
-          cyan: "#06d6d6",
-          "cyan-dim": "#06d6d680",
-          success: "#22c55e",
+          bg: "#100E0C",
+          surface: "#1A1612",
+          card: "#221C17",
+          border: "#3A3128",
+          muted: "#A89888",
+          cyan: "#E07A3D",
+          "cyan-dim": "#E07A3D80",
+          success: "#6B9B6E",
           warning: "#f59e0b",
           danger: "#ef4444",
         },

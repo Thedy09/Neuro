@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
 import { useWallet } from '@solana/wallet-adapter-react';
-import { Menu, X, Zap } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
+import markUrl from '@/assets/brand/neuro-mark.svg';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import LanguageSwitcher from './LanguageSwitcher';
@@ -16,7 +17,7 @@ const Header: React.FC = () => {
   const navLinks = [
     { label: t('nav.dashboard'), href: '/dashboard' },
     { label: t('nav.voice'), href: '/voice' },
-    { label: t('nav.docs'), href: '#docs' },
+    { label: t('nav.docs'), href: '/docs' },
   ];
 
   return (
@@ -25,11 +26,14 @@ const Header: React.FC = () => {
         <div className="flex items-center justify-between h-16">
           {/* Logo */}
           <Link to="/" className="flex items-center gap-2.5 group">
-            <div className="relative w-8 h-8 flex items-center justify-center">
-              <div className="absolute inset-0 rounded-full bg-primary/20 group-hover:bg-primary/30 transition-colors" />
-              <Zap className="w-4 h-4 text-primary relative z-10" />
-            </div>
-            <span className="text-lg font-bold tracking-tight text-foreground">
+            <img
+              src={markUrl}
+              alt=""
+              width={32}
+              height={32}
+              className="w-8 h-8 rounded-[8px] transition-transform duration-300 group-hover:scale-[1.04]"
+            />
+            <span className="font-display text-lg font-bold tracking-tight text-foreground">
               NEURO
             </span>
             {connected && (

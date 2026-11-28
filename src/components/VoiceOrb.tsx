@@ -105,9 +105,9 @@ const VoiceOrb: React.FC<VoiceOrbProps> = ({
           isActive
             ? {
                 boxShadow: [
-                  '0 0 20px hsl(187 90% 51% / 0.3)',
-                  '0 0 40px hsl(187 90% 51% / 0.5)',
-                  '0 0 20px hsl(187 90% 51% / 0.3)',
+                  '0 0 20px hsl(22 72% 56% / 0.28)',
+                  '0 0 40px hsl(22 72% 56% / 0.45)',
+                  '0 0 20px hsl(22 72% 56% / 0.28)',
                 ],
               }
             : {}

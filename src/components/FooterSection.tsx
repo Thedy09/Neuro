@@ -1,6 +1,7 @@
 import React from 'react';
-import { Zap } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import markUrl from '@/assets/brand/neuro-mark.svg';
 
 const FooterSection: React.FC = () => {
   const { t } = useTranslation();
@@ -9,9 +10,7 @@ const FooterSection: React.FC = () => {
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded-full bg-primary/20 flex items-center justify-center">
-              <Zap className="w-3 h-3 text-primary" />
-            </div>
+            <img src={markUrl} alt="" width={24} height={24} className="w-6 h-6 rounded-[5px]" />
             <span className="text-sm font-semibold text-foreground">NEURO</span>
             <span className="text-xs text-muted-foreground">v1.0.0</span>
           </div>
@@ -27,14 +26,12 @@ const FooterSection: React.FC = () => {
             >
               GitHub
             </a>
-            <a
-              href="https://github.com/Thedy09/Neuro/tree/main/docs"
-              target="_blank"
-              rel="noopener noreferrer"
+            <Link
+              to="/docs"
               className="text-xs text-muted-foreground hover:text-primary transition-colors"
             >
               Docs
-            </a>
+            </Link>
           </div>
         </div>
       </div>

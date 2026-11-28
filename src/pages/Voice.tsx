@@ -193,7 +193,7 @@ const Voice: React.FC = () => {
         className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full pointer-events-none"
         style={{
           background:
-            'radial-gradient(circle, hsl(187 90% 51% / 0.15) 0%, transparent 70%)',
+            'radial-gradient(circle, hsl(22 72% 56% / 0.16) 0%, transparent 70%)',
         }}
       />
 

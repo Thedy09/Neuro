@@ -299,8 +299,8 @@ The ElevenLabs agent can invoke these client-side tools during conversation:
 
 The app uses a centralized design system defined in `index.css` and `tailwind.config.ts`:
 
-- **Theme:** Dark-first with cyan (`hsl(187, 90%, 51%)`) as the primary accent
-- **Typography:** Mono for data, sans-serif for UI
+- **Theme:** Warm ink (`#100E0C`) with copper (`#E07A3D`, `hsl(22, 72%, 56%)`) as the single accent
+- **Typography:** Space Grotesk for the wordmark and display, Inter for UI, JetBrains Mono for data
 - **Animations:** Custom keyframes for orb glow, waveform bars, voice pulse, shimmer, and breathing effects
 - **Tokens:** All colors, gradients, shadows, and transitions defined as CSS custom properties — no inline color values
 
@@ -310,7 +310,8 @@ The app uses a centralized design system defined in `index.css` and `tailwind.co
 
 | Path | Component | Description |
 |---|---|---|
-| `/` | Index | Landing page with hero, features, architecture |
+| `/` | Index | Landing page: hero, one-line pillars, wallet and voice |
+| `/docs` | Docs | Architecture, transaction flow, and stack |
 | `/dashboard` | Dashboard | Tabbed dashboard (Chat, Portfolio, Vault, History) |
 | `/voice` | Voice | Fullscreen immersive voice mode |
 

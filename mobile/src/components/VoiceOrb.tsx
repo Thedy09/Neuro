@@ -94,7 +94,7 @@ export function VoiceOrb({
               height: s.ring,
               borderRadius: s.ring / 2,
               borderWidth: 1,
-              borderColor: "#06d6d640",
+              borderColor: "#E07A3D40",
             },
           ]}
         />
@@ -109,7 +109,7 @@ export function VoiceOrb({
             width: s.outer,
             height: s.outer,
             borderRadius: s.outer / 2,
-            backgroundColor: isActive ? "#06d6d615" : "#06d6d608",
+            backgroundColor: isActive ? "#E07A3D15" : "#E07A3D08",
           },
         ]}
       />
@@ -121,9 +121,9 @@ export function VoiceOrb({
           width: s.inner,
           height: s.inner,
           borderRadius: s.inner / 2,
-          backgroundColor: isActive ? "#06d6d620" : "#141422",
+          backgroundColor: isActive ? "#E07A3D20" : "#1A1612",
           borderWidth: 2,
-          borderColor: isActive ? "#06d6d660" : "#1e1e33",
+          borderColor: isActive ? "#E07A3D60" : "#3A3128",
           alignItems: "center",
           justifyContent: "center",
         }}
@@ -133,7 +133,7 @@ export function VoiceOrb({
             width: s.inner * 0.3,
             height: s.inner * 0.3,
             borderRadius: s.inner * 0.15,
-            backgroundColor: isActive ? "#06d6d6" : "#6b7280",
+            backgroundColor: isActive ? "#E07A3D" : "#A89888",
           }}
         />
       </Pressable>

@@ -29,7 +29,8 @@
     "features": {
       "ai": { "label": "Propulsé par l'IA", "desc": "Exécution DeFi en langage naturel" },
       "crossChain": { "label": "Cross-Chain", "desc": "Bridgez n'importe quelle chaîne vers Solana" },
-      "risk": { "label": "Risque maîtrisé", "desc": "Scoring de risque intelligent du vault" }
+      "risk": { "label": "Risque maîtrisé", "desc": "Scoring de risque intelligent du vault" },
+      "subguard": { "label": "SubGuard", "desc": "Un marchand, une fois, après audit de la page" }
     }
   },
   "architecture": {

@@ -17,7 +17,7 @@ export default function OnboardingScreen() {
     <View className="flex-1 bg-neuro-bg">
       {/* Background gradient */}
       <LinearGradient
-        colors={["#080810", "#0a0a18", "#080810"]}
+        colors={["#100E0C", "#1A1612", "#100E0C"]}
         style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
       />
 
